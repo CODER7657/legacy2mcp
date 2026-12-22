@@ -7,6 +7,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **OPC UA adapter** (#111): a new read-only `type: opcua` adapter. Each node
+  listed in config gets a `read_<node>` tool that opens a session, reads the
+  node's Value, and closes it. Results carry the value (scaled when the node
+  sets `scale` / `offset`, with the raw value kept), its unit, the status code
+  and both timestamps; a Bad status comes back as `good: false` instead of an
+  error. No tool takes a node id, there is no write path, and unknown config
+  keys are errors. The endpoint URL (with any username and password) and the
+  certificate paths for secured endpoints come from environment variables,
+  and failures are `AdapterError`s that never show the password. Install with
+  `pip install "legacy2mcp[opcua]"`.
+
 ## [0.11.0] - 2026-12-22
 
 ### Added

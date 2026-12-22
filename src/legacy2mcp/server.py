@@ -34,6 +34,7 @@ from legacy2mcp.adapters.hl7_adapter import Hl7Adapter
 from legacy2mcp.adapters.jms_adapter import JmsAdapter
 from legacy2mcp.adapters.mongodb_adapter import MongoAdapter
 from legacy2mcp.adapters.mqtt_adapter import MqttAdapter
+from legacy2mcp.adapters.opcua_adapter import OpcUaAdapter
 from legacy2mcp.adapters.queue_adapter import QueueAdapter
 from legacy2mcp.adapters.redis_adapter import RedisAdapter
 from legacy2mcp.adapters.rest_adapter import RestAdapter
@@ -85,6 +86,8 @@ def build_adapter(adapter_config: AdapterConfig) -> BaseAdapter:
         return Hl7Adapter(adapter_config.id, adapter_config.hl7_settings())
     if adapter_config.type == "grpc":
         return GrpcAdapter(adapter_config.id, adapter_config.grpc_settings())
+    if adapter_config.type == "opcua":
+        return OpcUaAdapter(adapter_config.id, adapter_config.opcua_settings())
     raise ValueError(f"Unknown adapter type: '{adapter_config.type}'")
 
 

@@ -353,6 +353,36 @@ paho-mqtt. The model never supplies a topic: each topic in config gets fixed
 What it does *not* do yet: MQTT 5 properties, QoS 2, persistent sessions,
 and WebSocket transport.
 
+## OPC UA adapter
+
+The `opcua` adapter reads allowlisted variables from an OPC UA server through
+asyncua. The model never supplies a node id: each node in config gets one
+fixed `read_<name>` tool.
+
+1. **Allowlisted nodes only.** A node id cannot come from a tool argument,
+   and tool inputs are empty objects with `additionalProperties: false`.
+   Node ids are checked for the standard text form when the config loads.
+   Unknown config keys are an error, so a typo can't silently change what is
+   exposed.
+2. **Read-only, with no switch to flip.** The adapter only reads the Value
+   attribute. There is no write, method-call, browse or subscription path,
+   and `allow_write_operations` is rejected as an unknown key rather than
+   ignored.
+3. **Reads hold nothing open.** Each call opens a session, reads one node
+   and closes it, all within `timeout_seconds` (at most 60). A connection
+   that fails halfway is closed too. Reading does not change anything on
+   the server.
+4. **Credentials stay in the environment.** The endpoint URL, including any
+   username and password, is read from the variable named by `url_env` at
+   call time. The credentials go to the session, not into the URL asyncua
+   sees, so they don't end up in its logs. Certificate and key paths come
+   from their own variables. Error messages name the variable and host,
+   never the URL or password. asyncua is imported lazily and only installed
+   with the `opcua` extra.
+
+What it does *not* do yet: writes, method calls, browsing, subscriptions,
+reading several nodes in one tool, and certificate-based user identity.
+
 ## Redis adapter
 
 The `redis` adapter turns an allowlisted set of Redis keys into MCP tools. The
