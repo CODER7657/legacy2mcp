@@ -2108,6 +2108,26 @@ def test_untracked_index_call_is_not_an_es_write():
     assert func.side_effects == []
 
 
+def test_payment_sdk_calls_are_side_effects():
+    result = _analyze("pay.py", """
+        import mollie
+        import lemonsqueezy
+
+        def charge():
+            mollie.payments.create({"amount": 1})
+            mollie.payments.get("tr_x")
+            lemonsqueezy.checkouts.create({"variant_id": 1})
+            lemonsqueezy.subscriptions.retrieve("sub_x")
+    """)
+    func = next(f for f in result.module.functions if f.qualname == "charge")
+    assert [(e.kind, e.op, e.detail) for e in func.side_effects] == [
+        ("payment", "write", "mollie"),
+        ("payment", "read", "mollie"),
+        ("payment", "write", "lemonsqueezy"),
+        ("payment", "read", "lemonsqueezy"),
+    ]
+
+
 def test_route_keyword_path_literal_only():
     result = _analyze("app.py", """
         from flask import Flask

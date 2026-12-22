@@ -32,7 +32,16 @@ _DJANGO_REGEX_GROUP_RE = re.compile(r"\(\?P<(\w+)>[^)]*\)")
 
 _HTTP_LIBS = ("requests.", "httpx.", "aiohttp.", "urllib.request.", "urllib3.")
 _HTTP_READ_VERBS = {"get", "head", "options", "urlopen"}
-_PAYMENT_LIBS = ("stripe.", "braintree.", "paypalrestsdk.", "square.", "adyen.", "razorpay.")
+_PAYMENT_LIBS = (
+    "stripe.",
+    "braintree.",
+    "paypalrestsdk.",
+    "square.",
+    "adyen.",
+    "razorpay.",
+    "mollie.",
+    "lemonsqueezy.",
+)
 _PAYMENT_READ_VERBS = {"retrieve", "list", "search", "find", "get"}
 _EMAIL_LIBS = ("smtplib.", "django.core.mail.", "sendgrid.", "flask_mail.", "yagmail.")
 _EMAIL_CALLS = {"send_mail", "sendmail", "send_email", "send_mass_mail", "send_templated_mail"}
