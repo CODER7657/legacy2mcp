@@ -93,6 +93,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   operations, history, vread, referenced definitions, and Bundle link
   traversal are never emitted. Live discovery fetches only `/metadata`, and
   generated REST configs use `application/fhir+json` while keeping writes off.
+- **Classic ASP analyzer** (#74): `legacy2mcp analyze` scans `.asp` and `.inc`
+  files offline using a dependency-free VBScript `<% %>` tokenizer (nothing is
+  compiled or executed). Maps each `.asp` page as an HTTP route (`POST` when
+  reading `Request.Form`, `GET` otherwise), extracts `Request.QueryString` and
+  `Request.Form` inputs, follows `#include` directives to resolve shared `.inc`
+  helpers, and detects ADO `Conn.Execute` / `Recordset` SQL, `CDO.Message.Send`,
+  `MSXML2.ServerXMLHTTP`, and `Scripting.FileSystemObject` side effects.
 - **Perl analyzer** (#72): `legacy2mcp analyze` reads Perl codebases offline with
   `tree-sitter-perl`. Entry points come from CGI scripts (one route at the
   file's own path, `POST` when it reads form data), Mojolicious::Lite routes,

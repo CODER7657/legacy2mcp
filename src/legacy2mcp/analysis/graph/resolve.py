@@ -178,6 +178,29 @@ class Resolver:
                     key = f"{caller_module.path}::{cls}.{name[len(prefix) :]}"
                     if key in self.functions:
                         return key
+        if caller_module is not None and caller_module.language == "asp" and "." not in name:
+            wanted = name.lower()
+            seen_mods: set[str] = set()
+            queue: list[Module] = [caller_module]
+            matches: list[str] = []
+            while queue:
+                mod = queue.pop(0)
+                if mod.path in seen_mods:
+                    continue
+                seen_mods.add(mod.path)
+                for fn in mod.functions:
+                    if fn.qualname.lower() == wanted:
+                        key = f"{mod.path}::{fn.qualname}"
+                        if mod.path == caller_module.path:
+                            return key
+                        matches.append(key)
+                for target_mod in mod.imports.values():
+                    inc = self.module(target_mod)
+                    if inc is not None and inc.path not in seen_mods:
+                        queue.append(inc)
+            if len(matches) == 1:
+                return matches[0]
+            return None
         found = self.split(name)
         if found is None:
             if caller_module is not None and caller_module.language == "scala":
@@ -191,6 +214,7 @@ class Resolver:
         return self._in_module(mod, attr)
 
     def async_target(self, name: str, caller_module: Module | None = None) -> str | None:
+
         """`sync_inventory.delay` -> the `sync_inventory` function (enqueued, not called)."""
         for suffix in _ASYNC_SUFFIXES:
             if name.endswith(suffix):

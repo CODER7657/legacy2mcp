@@ -49,6 +49,8 @@ LANGUAGE_BY_EXT = {
     ".cgi": "perl",
     ".cfm": "cfml",
     ".cfc": "cfml",
+    ".asp": "asp",
+    ".inc": "asp",
 }
 
 # Files with no extension that are still source: Play's route table lives at

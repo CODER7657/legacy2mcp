@@ -235,6 +235,11 @@ See a [sample report from a real open-source app](docs/sample-report/).
 - **Oracle PL/SQL:** Package procedures and functions, ORDS REST
   handlers, Oracle Scheduler and legacy `DBMS_JOB` jobs.
 
+- **Classic ASP:** `.asp` pages (`Request.Form` → `POST`, `Request.QueryString`
+  query inputs) and `#include`d `.inc` modules; ADO `Conn.Execute` /
+  `Recordset` SQL, `CDO.Message.Send`, `MSXML2.ServerXMLHTTP`, and
+  `Scripting.FileSystemObject` writes (analyzed statically, never executed).
+
 Full list, AI enrichment (optional, bring your own key) and every flag:
 [analyze guide](docs/analyze.md).
 
