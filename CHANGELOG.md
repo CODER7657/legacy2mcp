@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **More email SDKs in the Python analyzer** (#329): Amazon SES through boto3
+  (`send_raw_email`, `send_templated_email` and the bulk sends, besides
+  `send_email`), Postmark (`postmarker` and `postmark-python`) and Mailgun
+  `messages.create` are email side effects. A Mailgun or Postmark call is tagged
+  only when its client is constructed in the same file, because other SDKs also
+  have `messages.create`. Clients bound by `with Client() as client:` are now
+  recognised, for Redis and Elasticsearch too.
+- **OPC UA adapter** (#111): a new read-only `type: opcua` adapter. Each node
+  listed in config gets a `read_<node>` tool that opens a session, reads the
+  node's Value, and closes it. Results carry the value (scaled when the node
+  sets `scale` / `offset`, with the raw value kept), its unit, the status code
+  and both timestamps; a Bad status comes back as `good: false` instead of an
+  error. No tool takes a node id, there is no write path, and unknown config
+  keys are errors. The endpoint URL (with any username and password) and the
+  certificate paths for secured endpoints come from environment variables,
+  and failures are `AdapterError`s that never show the password. With
+  `security_policy: None` the adapter warns when listing tools and refuses a
+  username and password in the URL unless `allow_insecure_credentials: true`.
+  Install with `pip install "legacy2mcp[opcua]"`.
+
 ### Changed
 - **`analyze` follows click and typer groups across files** (#184): a group
   attached with `cli.add_command(apps_cli, name="apps")`, in its own file or

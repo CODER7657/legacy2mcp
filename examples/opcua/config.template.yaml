@@ -1,0 +1,66 @@
+# ---------------------------------------------------------------------------
+# Production-shaped template: exposing OPC UA variables (a PLC, a SCADA
+# server, a historian gateway) to an AI agent as an MCP server.
+#
+# The LLM never names a node: each node listed below gets one fixed tool,
+#   <id>_read_<name>   read-only: connects, reads the Value, disconnects
+# There is no write or method-call tool.
+#
+#     pip install "legacy2mcp[opcua]"
+#     export PLANT_OPCUA_URL='opc.tcp://plc.internal:4840'   # user:pass@ only with a security_policy
+#     legacy2mcp inspect --config config.yaml   # dry-run: list the tools
+#     legacy2mcp run     --config config.yaml   # start the MCP server
+# ---------------------------------------------------------------------------
+
+server:
+  name: legacy-mcp
+  transport: stdio
+
+adapters:
+  - id: plant
+    type: opcua
+    enabled: true
+    config:
+      # Endpoint URL, read from this environment variable on every call --
+      # never put it in this file. Port defaults to 4840.
+      url_env: PLANT_OPCUA_URL
+
+      # Message security. Leave security_policy out (or "None") for an
+      # unsecured endpoint. Otherwise each *_env names an environment
+      # variable holding a file path.
+      # security_policy: Basic256Sha256
+      # security_mode: SignAndEncrypt
+      # client_cert_env: PLANT_OPCUA_CERT
+      # client_key_env: PLANT_OPCUA_KEY
+      # server_cert_env: PLANT_OPCUA_SERVER_CERT   # pin the server; recommended in production
+
+      # With security_policy None, a username and password in the URL are
+      # refused because they'd be sent unencrypted. Lab / isolated network only:
+      # allow_insecure_credentials: true
+
+      # Connect + session + read, end to end.
+      timeout_seconds: 5
+
+      nodes:
+        - name: boiler_temp
+          node_id: "ns=2;s=Boiler1.Temperature"
+          unit: degC
+          description: "Boiler 1 water temperature."
+
+        # Raw counts from an analog card, scaled to engineering units:
+        # value * scale + offset. The raw value is returned too.
+        - name: tank_level
+          node_id: "ns=2;s=Tank3.LevelRaw"
+          scale: 0.01
+          unit: m
+          description: "Tank 3 level."
+
+        # Standard nodes work too: i=2259 is the server's own ServerState.
+        - name: server_state
+          node_id: "i=2259"
+          description: "0 means Running."
+
+security:
+  audit:
+    enabled: true
+    path: ./legacy2mcp-audit.log

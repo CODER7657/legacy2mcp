@@ -1056,6 +1056,57 @@ hold a client certificate and key for mutual TLS. A template lives at
 [`examples/mqtt/config.template.yaml`](../examples/mqtt/config.template.yaml); see
 [security.md](security.md#mqtt-adapter) for what a call does on the broker.
 
+## Point it at OPC UA variables
+
+```bash
+pip install "legacy2mcp[opcua]"   # adds asyncua
+```
+
+```yaml
+# config.yaml
+adapters:
+  - id: plant
+    type: opcua
+    config:
+      url_env: PLANT_OPCUA_URL     # opc.tcp://[user:pass@]host:port[/path], never in the YAML
+      timeout_seconds: 5           # connect + session + read, end to end
+      nodes:
+        - name: boiler_temp
+          node_id: "ns=2;s=Boiler1.Temperature"
+          unit: degC
+        - name: tank_level
+          node_id: "ns=2;s=Tank3.LevelRaw"
+          scale: 0.01              # value * scale + offset; the raw value comes back too
+          offset: 0
+          unit: m
+```
+
+Each node gets one fixed, read-only tool. None of them takes a node id, so the model can only
+read the variables listed here:
+
+```text
+plant_read_boiler_temp {}
+-> {"node_id": "ns=2;s=Boiler1.Temperature", "value": 71.5, "unit": "degC", "good": true,
+    "status": "Good", "source_timestamp": "2026-12-22T06:41:07.120000",
+    "server_timestamp": "2026-12-22T06:41:07.121000"}
+```
+
+A call connects, opens a session, reads the node's Value attribute and disconnects. A Bad or
+Uncertain status is a result, not an error: `good` is false, `value` is null and `status` names
+the code (`BadSensorFailure`, `BadNodeIdUnknown`, ...). Arrays, text, dates, byte strings
+(base64) and localized text come back as plain JSON. There is no write or method-call tool in
+this version.
+
+For a secured endpoint set `security_policy` (`Basic256Sha256`, `Aes128_Sha256_RsaOaep` or
+`Aes256_Sha256_RsaPss`) and `security_mode` (`SignAndEncrypt` by default, or `Sign`).
+`client_cert_env` and `client_key_env` then name environment variables holding the client
+certificate and key paths, and `server_cert_env` can pin the server's certificate (recommended in
+production; without it the server's certificate is not pinned). With `security_policy: None` the
+adapter logs a warning when it lists its tools, and refuses a username and password in the URL
+unless `allow_insecure_credentials: true` is set, since they'd be sent unencrypted. A template
+lives at [`examples/opcua/config.template.yaml`](../examples/opcua/config.template.yaml); see
+[security.md](security.md#opc-ua-adapter) for what a call does on the server.
+
 ## Point it at a gRPC service
 
 ```bash

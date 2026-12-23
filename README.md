@@ -262,7 +262,9 @@ See the [security model](docs/security.md).
 > [Configuration](docs/configuration.md#point-it-at-a-jms-queue-or-topic). MQTT
 > telemetry topics get read-only `latest_` tools for retained or recent values
 > and opt-in publish tools: see
-> [Configuration](docs/configuration.md#point-it-at-mqtt-telemetry). Redis
+> [Configuration](docs/configuration.md#point-it-at-mqtt-telemetry). OPC UA
+> variables get one read-only tool each, with value, unit and status: see
+> [Configuration](docs/configuration.md#point-it-at-opc-ua-variables). Redis
 > keys work the same way: allowlisted patterns, read-only by default, with
 > opt-in writes: see
 > [Configuration](docs/configuration.md#point-it-at-a-redis-key-space). HL7 v2
