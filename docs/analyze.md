@@ -161,7 +161,11 @@ Guarantees:
   API keys, cloud/SaaS tokens, JWTs, bearer tokens, private keys,
   credentials in connection strings, `password = "..."`-style assignments)
   and scrubbed before sending. Each text field is scanned on its own before
-  the payload is encoded, then the encoded payload is scanned again.
+  the payload is encoded, then the encoded payload is scanned again. Analysis
+  removes userinfo from recorded URL details before building the structure
+  used for AI requests and `--ai-dry-run`. Opt-in source snippets are separate
+  and still use the existing pattern-based redaction; review them before
+  sharing.
 - **Rules win.** AI never changes a risk level, a tool's safe flag, or what's
   selected by default. Invented flow ids are ignored, and names are sanitized
   and capped.
@@ -186,6 +190,10 @@ inputs the REST endpoint can't send (left out), missing auth, the base URL,
 and the human approval your MCP client should require for high-risk tools
 (legacy2mcp audit-logs every call but doesn't pause for approval). Check the
 result with `legacy2mcp inspect --config config.yaml`.
+
+When you generate from a fresh analysis, tool descriptions omit userinfo from
+recorded absolute outbound URLs. Regenerate the analysis first if it was saved
+by an older version that recorded those credentials.
 
 ## `analysis.json`
 
@@ -233,9 +241,13 @@ recorded, but not followed. Declarations nested deeper than 64 levels are
 not read, and the file says so, with the line where the cap was hit. A
 file the parser otherwise read cleanly is still flagged when a declaration
 in it could not be recovered from the parser's output. Recorded call names
-are capped at 120 characters, and so are effect details that come from a
-type or receiver name; details taken from a literal (a URL, a topic, a
-table name) are kept whole.
+and effect details taken from a type or receiver name are capped at 120
+characters. Literal details are not truncated. Before building the graph,
+analysis removes the username and password part (userinfo) from recorded
+effect details that start with an absolute `scheme://` URL, regardless of
+scheme or effect kind. It leaves the rest of the URL unchanged. This applies
+to fresh `analysis.json` and its HTML report, including a report rebuilt
+from that JSON.
 
 Ktor support has limits of its own. Routes are found only where the routing
 DSL is recognized: server `webSocket`/`webSocketRaw`, typed-body verbs

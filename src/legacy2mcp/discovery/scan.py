@@ -20,6 +20,8 @@ import re
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from legacy2mcp._url_userinfo import strip_url_userinfo
+
 _SKIP_DIR_NAMES = {
     ".git", "venv", ".venv", "env", ".env", "node_modules", "__pycache__",
     "site-packages", "dist", "build", "migrations", "tests", "test",
@@ -317,6 +319,12 @@ def _scan_soap(tree: ast.Module, file_label: str) -> SoapFinding | None:
         if name in {"zeep.Client", "Client"} and node.args:
             wsdl_url = _str_const(node.args[0])
             if wsdl_url or name == "zeep.Client":
+                # A WSDL literal in the scanned source can carry a username and
+                # password before the `@`; remove that part here, when the
+                # finding is recorded, so neither the generated config nor its
+                # HTML report carries it. The rest of the URL is kept.
+                if wsdl_url:
+                    wsdl_url = strip_url_userinfo(wsdl_url)
                 return SoapFinding(wsdl_url=wsdl_url, file=file_label)
     return None
 

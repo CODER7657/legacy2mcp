@@ -120,6 +120,13 @@ and are gated behind `allow_write_operations`, and the review items above).
 Pass `--html-out` to change where it's written, or `--no-html-report` to
 skip it.
 
+On the source-code scan path, including `init --scan-only`, the generated YAML
+and HTML omit userinfo from a detected absolute SOAP WSDL URL. If the WSDL
+requires HTTP Basic authentication, configure `adapters[].config.auth` with
+`type: basic`, set `username` manually, and use `password_env` to name the
+environment variable that holds the password. Use HTTPS and do not put
+credentials back into `wsdl_url`.
+
 **Run `init` from a real terminal against a config that's already usable**
 (a live `--wsdl-url`/`--rest-url`, or a scan that found something concrete)
 **and it also opens a local test-chat page** in your browser, with a

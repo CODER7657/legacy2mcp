@@ -65,7 +65,12 @@ def _soap_config(soap: SoapFinding) -> tuple[dict, list[str]]:
             f"'{soap.file}' but its WSDL URL wasn't a literal string, so it couldn't be read statically."
         )
     else:
-        todos.append(f"SOAP target: '{soap.file}'. Review auth: and allow_write_operations: before running.")
+        todos.append(
+            f"SOAP target: '{soap.file}'. Review auth: and allow_write_operations: before running. "
+            "If the WSDL requires HTTP Basic authentication, set `auth.type` to `basic`, supply "
+            "`auth.username` manually, and set `auth.password_env` to the name of the password "
+            "environment variable. Use HTTPS and keep credentials out of `wsdl_url`."
+        )
 
     config = {
         "server": {"name": "legacy-mcp"},

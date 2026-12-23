@@ -311,3 +311,106 @@ def test_scan_empty_repo_finds_nothing(tmp_path):
     assert result.routes == []
     assert result.soap is None
     assert result.db is None
+
+
+ADVICE = (
+    "If the WSDL requires HTTP Basic authentication, set `auth.type` to `basic`, supply `auth.username` "
+    "manually, and set `auth.password_env` to the name of the password environment variable. "
+    "Use HTTPS and keep credentials out of `wsdl_url`."
+)
+
+REVIEW_TODO = "SOAP target: 'soap_client.py'. Review auth: and allow_write_operations: before running. " + ADVICE
+
+NO_URL_TODO = (
+    "Set adapters[0].config.wsdl_url -- a zeep.Client(...) call was found in 'soap_client.py' "
+    "but its WSDL URL wasn't a literal string, so it couldn't be read statically."
+)
+
+
+@pytest.mark.parametrize(
+    ("import_line", "client_line"),
+    [
+        pytest.param(
+            "from zeep import Client",
+            'client = Client("https://example-user:FAKE_PASSWORD@example.test/Service?wsdl")',
+            id="user-and-password",
+        ),
+        pytest.param(
+            "from zeep import Client",
+            'client = Client("https://example-user@example.test/Service?wsdl")',
+            id="username-only",
+        ),
+        pytest.param(
+            "import zeep",
+            'client = zeep.Client("https://example-user:FAKE_PASSWORD@example.test/Service?wsdl")',
+            id="zeep-client",
+        ),
+    ],
+)
+def test_scan_soap_client_omits_wsdl_url_userinfo(tmp_path, import_line, client_line):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "soap_client.py").write_text(f"{import_line}\n\n{client_line}\n")
+    result = scan_repo(source)
+
+    assert result.soap is not None
+    assert result.soap.wsdl_url == "https://example.test/Service?wsdl"
+    assert result.soap.file == "soap_client.py"
+
+
+def test_scan_soap_client_without_a_literal_url_reports_no_url(tmp_path):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "soap_client.py").write_text("import zeep\n\nclient = zeep.Client(WSDL_URL)\n")
+    result = scan_repo(source)
+
+    assert result.soap is not None
+    assert result.soap.wsdl_url is None
+    assert result.soap.file == "soap_client.py"
+
+    config, todos = build_config(result)
+    assert config["adapters"][0]["config"]["wsdl_url"] == "REPLACE_ME_WSDL_URL"
+    assert config["adapters"][0]["config"]["allow_write_operations"] is False
+    assert todos == [NO_URL_TODO]
+
+
+def test_scan_ignores_an_imported_client_call_without_a_literal_url(tmp_path):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "soap_client.py").write_text("from zeep import Client\n\nclient = Client(WSDL_URL)\n")
+    result = scan_repo(source)
+
+    assert result.soap is None
+
+
+def test_scan_soap_client_keeps_a_local_wsdl_path_and_gets_the_review_todo(tmp_path):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "soap_client.py").write_text('from zeep import Client\n\nclient = Client("./service.wsdl")\n')
+    result = scan_repo(source)
+
+    assert result.soap.wsdl_url == "./service.wsdl"
+    assert build_config(result)[1] == [REVIEW_TODO]
+
+
+def test_scan_soap_review_todo_is_the_same_with_and_without_userinfo(tmp_path):
+    clean_dir = tmp_path / "clean"
+    credentialed_dir = tmp_path / "credentialed"
+    clean_dir.mkdir()
+    credentialed_dir.mkdir()
+    (clean_dir / "soap_client.py").write_text(
+        'from zeep import Client\n\nclient = Client("https://example.test/Service?wsdl")\n'
+    )
+    (credentialed_dir / "soap_client.py").write_text(
+        'from zeep import Client\n\nclient = Client("https://example-user:FAKE_PASSWORD@example.test/Service?wsdl")\n'
+    )
+    clean = build_config(scan_repo(clean_dir))
+    credentialed = build_config(scan_repo(credentialed_dir))
+
+    assert credentialed[0]["adapters"][0]["config"]["wsdl_url"] == "https://example.test/Service?wsdl"
+    assert clean == credentialed
+    assert clean[0]["adapters"][0]["config"] == {
+        "wsdl_url": "https://example.test/Service?wsdl",
+        "allow_write_operations": False,
+    }
+    assert clean[1] == [REVIEW_TODO]

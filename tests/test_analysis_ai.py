@@ -230,3 +230,117 @@ def test_cli_non_interactive_without_yes_skips(monkeypatch, tmp_path, capsys):
     monkeypatch.setattr(sys, "stdin", SimpleNamespace(isatty=lambda: False))
     _run(monkeypatch, "analyze", str(FIXTURES / "flask_shop"), "--provider", "openai", "--out", str(tmp_path))
     assert "re-run with --yes" in capsys.readouterr().err
+
+
+# Mirrors the report test's Ktor source: an outbound URL literal with userinfo credentials.
+KTOR_APP_WITH_CREDENTIAL_URL = """\
+package app
+
+import io.ktor.client.HttpClient
+import io.ktor.client.engine.cio.CIO
+import io.ktor.client.request.*
+import io.ktor.server.application.Application
+import io.ktor.server.application.routing
+import io.ktor.server.routing.get
+import io.ktor.server.routing.post
+
+fun Application.module() {
+    val http = HttpClient(CIO)
+    routing {
+        post("/charge") {
+            http.patch("https://example-user:FAKE_PASSWORD@example.test/charge")
+        }
+        get("/control") {
+            http.patch("https://control.example.test/status")
+        }
+    }
+}
+"""
+
+CLEAN_RISK_REASONS = ["sends data to an external service (example.test)"]
+CLEAN_STEPS = ["sends to example.test"]
+CLEAN_RESOURCES = ["example.test (write)"]
+CLEAN_APPROVAL = {"flow": "post-charge", "level": "human",
+                  "reason": "sends data to an external service (example.test)"}
+
+
+class _StubProvider:
+    """Stub for --ai-dry-run: the dry run must plan requests, never send one."""
+
+    name, model = "stub", "stub-1"
+
+    def complete_json(self, *a, **k):
+        raise AssertionError("the dry run must not send a request to the provider")
+
+
+def test_ai_dry_run_omits_outbound_url_userinfo(monkeypatch, tmp_path):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "App.kt").write_text(KTOR_APP_WITH_CREDENTIAL_URL)
+    out = tmp_path / "out"
+    monkeypatch.setattr(providers, "get_provider", lambda *a, **k: _StubProvider())
+    _run(monkeypatch, "analyze", str(source), "--provider", "anthropic", "--ai-dry-run", "--out", str(out))
+
+    payload_path = out / "ai-payload.json"
+    text = payload_path.read_text()
+    payload = json.loads(text)
+    assert text.strip() and payload
+    assert [item["task"] for item in payload] == ["name_flows", "orchestration"]
+
+    flows_payload = payload[0]["user"]
+    assert [f["id"] for f in flows_payload["flows"]] == ["post-charge", "get-control"]
+    flow = next(f for f in flows_payload["flows"] if f["id"] == "post-charge")
+    assert flow["risk"] == "high_risk"
+    assert flow["risk_reasons"] and flow["steps"] and flow["resources"]
+    assert flow["risk_reasons"] == CLEAN_RISK_REASONS
+    assert flow["steps"] == CLEAN_STEPS
+    assert flow["resources"] == CLEAN_RESOURCES
+    assert all("handler_source" not in f for f in flows_payload["flows"])
+
+    orchestration_payload = payload[1]["user"]
+    approval = next(a for a in orchestration_payload["approvals"] if a["flow"] == "post-charge")
+    assert approval == CLEAN_APPROVAL
+
+    assert "example-user" not in text and "FAKE_PASSWORD" not in text and "[REDACTED]" not in text
+
+
+def test_enrichment_requests_omit_outbound_url_userinfo(tmp_path):
+    source = tmp_path / "src"
+    source.mkdir()
+    (source / "App.kt").write_text(KTOR_APP_WITH_CREDENTIAL_URL)
+
+    # The requests the provider actually receives, sent through the real run_plan.
+    analysis = run_analysis(source)
+    provider = providers.MockProvider()
+    plan = enrich.plan_enrichment(analysis, provider.name, provider.model)
+    result = enrich.run_plan(plan, provider, analysis, budget=None)
+    assert result.requests_sent == 2 and result.errors == []
+
+    name_flows_call = provider.calls[0]
+    assert name_flows_call["task"] == "name_flows"
+    flow = next(f for f in name_flows_call["flows"] if f["id"] == "post-charge")
+    assert flow["risk_reasons"] and flow["steps"] and flow["resources"]
+    assert flow["risk_reasons"] == CLEAN_RISK_REASONS
+    assert flow["steps"] == CLEAN_STEPS
+    assert flow["resources"] == CLEAN_RESOURCES
+    assert all("handler_source" not in f for f in name_flows_call["flows"])
+
+    orchestration_call = provider.calls[1]
+    assert orchestration_call["task"] == "orchestration"
+    approval = next(a for a in orchestration_call["approvals"] if a["flow"] == "post-charge")
+    assert approval == CLEAN_APPROVAL
+
+    received = json.dumps(provider.calls)
+    assert "example-user" not in received and "FAKE_PASSWORD" not in received and "[REDACTED]" not in received
+
+    # Opt-in snippets, planned from a fresh analysis (the first run mutated the analysis).
+    fresh = run_analysis(source)
+    snippet_plan = enrich.plan_enrichment(fresh, "mock", "mock-1", snippets=True, root=source)
+    assert snippet_plan.requests[0].task == "name_flows"
+    snippet_flow = next(f for f in json.loads(snippet_plan.requests[0].user)["flows"] if f["id"] == "post-charge")
+    handler = snippet_flow["handler_source"]
+    assert handler.strip().startswith('post("/charge") {')
+    assert 'http.patch("https://' in handler and 'example.test/charge")' in handler
+    assert snippet_flow["risk_reasons"] == CLEAN_RISK_REASONS
+    for request in snippet_plan.requests:
+        assert "example-user" not in request.user and "FAKE_PASSWORD" not in request.user

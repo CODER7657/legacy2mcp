@@ -1,7 +1,10 @@
 from __future__ import annotations
 
+from pathlib import Path
+
 import yaml
 
+from legacy2mcp import cli
 from legacy2mcp.config import Legacy2McpConfig
 from legacy2mcp.discovery.classify import build_config
 from legacy2mcp.discovery.contract import ContractField, ContractOperation, LegacyInterfaceContract
@@ -103,3 +106,51 @@ def test_render_contract_html_shows_operations_and_embeds_the_contract():
     # input too, not just a human-readable report -- contract.py's own
     # test suite exercises the round trip itself.
     assert '"name":"get_home"' in html
+
+
+ADVICE = (
+    "If the WSDL requires HTTP Basic authentication, set `auth.type` to `basic`, supply `auth.username` "
+    "manually, and set `auth.password_env` to the name of the password environment variable. "
+    "Use HTTPS and keep credentials out of `wsdl_url`."
+)
+
+REVIEW_TODO = "SOAP target: 'soap_client.py'. Review auth: and allow_write_operations: before running. " + ADVICE
+
+
+def _run_scan(tmp_path: Path, client_line: str) -> Path:
+    """Scan a one-file SOAP source through the real init CLI and return the output directory."""
+    source = tmp_path / "src"
+    out = tmp_path / "out"
+    source.mkdir()
+    out.mkdir()
+    (source / "soap_client.py").write_text(f"from zeep import Client\n\n{client_line}\n")
+    cli.main(["init", "--local-path", str(source), "--scan-only", "--no-chat", "--out", str(out / "scan.yaml")])
+    return out
+
+
+def test_scan_yaml_omits_wsdl_url_userinfo(tmp_path):
+    out = _run_scan(tmp_path, 'client = Client("https://example-user:FAKE_PASSWORD@example.test/Service?wsdl")')
+    yaml_text = (out / "scan.yaml").read_text()
+    adapter = yaml.safe_load(yaml_text)["adapters"][0]
+
+    assert yaml_text
+    assert adapter["type"] == "soap"
+    assert adapter["config"]["wsdl_url"] == "https://example.test/Service?wsdl"
+    assert adapter["config"]["allow_write_operations"] is False
+    assert set(adapter["config"]) == {"wsdl_url", "allow_write_operations"}
+    assert "example-user" not in yaml_text
+    assert "FAKE_PASSWORD" not in yaml_text
+    assert "[REDACTED]" not in yaml_text
+    assert REVIEW_TODO in yaml_text
+
+
+def test_scan_yaml_keeps_a_credential_free_wsdl_url(tmp_path):
+    out = _run_scan(tmp_path, 'client = Client("https://example.test/Service?wsdl")')
+    yaml_text = (out / "scan.yaml").read_text()
+    adapter = yaml.safe_load(yaml_text)["adapters"][0]
+
+    assert yaml_text
+    assert adapter["type"] == "soap"
+    assert adapter["config"]["wsdl_url"] == "https://example.test/Service?wsdl"
+    assert adapter["config"]["allow_write_operations"] is False
+    assert set(adapter["config"]) == {"wsdl_url", "allow_write_operations"}

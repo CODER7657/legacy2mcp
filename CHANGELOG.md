@@ -59,6 +59,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   the tool returned unfiltered rows. Listing it in a table's `filterable_columns`
   now raises an `AdapterError` naming the table. The column can still be read and
   inserted, and a named query can filter on it.
+- **`analyze` URL userinfo** (#278): Remove userinfo from recorded absolute
+  URL effect details before building `analysis.json`, `report.html`, AI
+  request structure, or tool descriptions used by `generate`.
+- **`init --scan-only` SOAP WSDL URLs** (#281): Remove userinfo from detected
+  absolute WSDL URLs in generated YAML and HTML. Configure SOAP
+  authentication separately when the WSDL requires it.
 
 ## [0.11.0] - 2026-12-22
 

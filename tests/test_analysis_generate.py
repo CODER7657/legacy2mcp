@@ -221,3 +221,65 @@ async def test_analyze_generate_run_end_to_end(live_app, tmp_path, monkeypatch):
     app.close()
     log = [json.loads(line) for line in (tmp_path / "audit.log").read_text().splitlines()]
     assert {e["tool"] for e in log} >= {"app_get_items_by_item_id", restock_tool}
+
+
+FLASK_APP_WITH_CREDENTIAL_URL = (
+    "import requests\n"
+    "from flask import Flask\n"
+    "\n"
+    "app = Flask(__name__)\n"
+    "\n"
+    "\n"
+    '@app.route("/charge", methods=["POST"])\n'
+    "def charge():\n"
+    '    requests.post("https://example-user:FAKE_PASSWORD@example.test/charge")\n'
+)
+
+
+def test_generate_tool_description_omits_outbound_url_userinfo(tmp_path, monkeypatch, capsys):
+    app_dir = tmp_path / "app"
+    app_dir.mkdir()
+    (app_dir / "app.py").write_text(FLASK_APP_WITH_CREDENTIAL_URL)
+    out = tmp_path / "out"
+    config_path = tmp_path / "config.yaml"
+    expected = "POST /charge. Changes example.test. HIGH-RISK: require a human to approve every call."
+
+    monkeypatch.setattr(sys, "argv", ["legacy2mcp", "analyze", str(app_dir), "--no-ai", "--out", str(out)])
+    cli.main()
+    capsys.readouterr()
+    monkeypatch.setattr(sys, "argv", ["legacy2mcp", "generate", str(out), "--flows", "post-charge",
+                                      "--allow-writes", "--base-url", "https://app.example.test",
+                                      "--out", str(config_path)])
+    cli.main()
+    capsys.readouterr()
+
+    yaml_text = config_path.read_text()
+    config = yaml.safe_load(yaml_text)
+    adapters = config["adapters"]
+    assert yaml_text.strip() and len(adapters) == 1
+    adapter_config = adapters[0]["config"]
+    assert adapter_config["allow_write_operations"] is True
+    assert adapter_config["base_url"] == "https://app.example.test"
+    endpoints = adapter_config["endpoints"]
+    assert len(endpoints) == 1
+    endpoint = endpoints[0]
+    assert endpoint["name"] == "charge"
+    assert endpoint["method"] == "POST"
+    assert endpoint["path"] == "/charge"
+    assert endpoint["write"] is True
+    assert endpoint["description"]  # populated before the exact-value checks below
+    assert endpoint["description"] == expected
+    assert "example-user" not in yaml_text and "FAKE_PASSWORD" not in yaml_text and "[REDACTED]" not in yaml_text
+
+    # inspect starts no server and calls no tool; the generated audit path is
+    # relative, so keep the working directory inside tmp_path.
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(sys, "argv", ["legacy2mcp", "inspect", "--config", str(config_path), "--tool", "app_charge"])
+    cli.main()
+    stdout = capsys.readouterr().out
+    tools = json.loads(stdout)
+    assert len(tools) == 1 and tools[0]["name"] == "app_charge"
+    assert tools[0]["description"] == expected
+    assert tools[0]["metadata"]["write"] is True
+    assert tools[0]["metadata"]["side_effect"] == "write"
+    assert "example-user" not in stdout and "FAKE_PASSWORD" not in stdout and "[REDACTED]" not in stdout
