@@ -379,6 +379,13 @@ fixed `read_<name>` tool.
    from their own variables. Error messages name the variable and host,
    never the URL or password. asyncua is imported lazily and only installed
    with the `opcua` extra.
+5. **No credentials over an unsecured channel.** With `security_policy:
+   None`, listing the tools logs a warning that reads are neither signed nor
+   encrypted, and a username and password in the URL are refused at call
+   time, because they would cross the network in the clear. Setting
+   `allow_insecure_credentials: true` lifts the refusal, for a lab or an
+   isolated network only. Without `server_cert_env` the server's certificate
+   is not pinned, so for production set it to the certificate you expect.
 
 What it does *not* do yet: writes, method calls, browsing, subscriptions,
 reading several nodes in one tool, and certificate-based user identity.

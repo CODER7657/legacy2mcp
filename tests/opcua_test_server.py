@@ -21,10 +21,12 @@ class _Users:
     def __init__(self, username: str, password: str):
         self.username = username
         self.password = password
+        self.calls = 0
 
     def get_user(
         self, iserver: Any, username: Any = None, password: Any = None, certificate: Any = None
     ):
+        self.calls += 1
         if username == self.username and password == self.password:
             return User(role=UserRole.User)
         return None
@@ -46,6 +48,11 @@ class OpcUaTestServer:
         self._loop = asyncio.new_event_loop()
         self._thread = threading.Thread(target=self._loop.run_forever, daemon=True)
         self._server: Server | None = None
+
+    @property
+    def sessions_opened(self) -> int:
+        """How many sessions tried to log in (only counted with a username set)."""
+        return self._users.calls if self._users else 0
 
     def start(self) -> OpcUaTestServer:
         self._thread.start()

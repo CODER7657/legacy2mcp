@@ -16,8 +16,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   error. No tool takes a node id, there is no write path, and unknown config
   keys are errors. The endpoint URL (with any username and password) and the
   certificate paths for secured endpoints come from environment variables,
-  and failures are `AdapterError`s that never show the password. Install with
-  `pip install "legacy2mcp[opcua]"`.
+  and failures are `AdapterError`s that never show the password. With
+  `security_policy: None` the adapter warns when listing tools and refuses a
+  username and password in the URL unless `allow_insecure_credentials: true`.
+  Install with `pip install "legacy2mcp[opcua]"`.
 
 ## [0.11.0] - 2026-12-22
 

@@ -131,7 +131,7 @@ legacy2mcp inspect --config examples/mqtt/config.template.yaml
 
 ```bash
 pip install "legacy2mcp[opcua]"
-export PLANT_OPCUA_URL=opc.tcp://reader:***@plc.internal:4840
+export PLANT_OPCUA_URL=opc.tcp://plc.internal:4840
 legacy2mcp inspect --config examples/opcua/config.template.yaml
 ```
 

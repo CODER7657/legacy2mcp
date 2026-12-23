@@ -7,7 +7,7 @@
 # There is no write or method-call tool.
 #
 #     pip install "legacy2mcp[opcua]"
-#     export PLANT_OPCUA_URL='opc.tcp://reader:password@plc.internal:4840'
+#     export PLANT_OPCUA_URL='opc.tcp://plc.internal:4840'   # user:pass@ only with a security_policy
 #     legacy2mcp inspect --config config.yaml   # dry-run: list the tools
 #     legacy2mcp run     --config config.yaml   # start the MCP server
 # ---------------------------------------------------------------------------
@@ -32,7 +32,11 @@ adapters:
       # security_mode: SignAndEncrypt
       # client_cert_env: PLANT_OPCUA_CERT
       # client_key_env: PLANT_OPCUA_KEY
-      # server_cert_env: PLANT_OPCUA_SERVER_CERT   # optional: pin the server
+      # server_cert_env: PLANT_OPCUA_SERVER_CERT   # pin the server; recommended in production
+
+      # With security_policy None, a username and password in the URL are
+      # refused because they'd be sent unencrypted. Lab / isolated network only:
+      # allow_insecure_credentials: true
 
       # Connect + session + read, end to end.
       timeout_seconds: 5

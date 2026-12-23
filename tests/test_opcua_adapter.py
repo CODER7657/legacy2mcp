@@ -252,7 +252,9 @@ async def test_nothing_listening_fails_fast_without_showing_the_url(monkeypatch)
     monkeypatch.setenv("PLANT_OPCUA_URL", f"opc.tcp://{USER}:{PASSWORD}@127.0.0.1:{port}")
     started = time.monotonic()
     with pytest.raises(AdapterError) as info:
-        await _adapter(timeout_seconds=2).invoke("plant_read_boiler_temp", {})
+        await _adapter(timeout_seconds=2, allow_insecure_credentials=True).invoke(
+            "plant_read_boiler_temp", {}
+        )
     assert time.monotonic() - started < 5
     assert f"127.0.0.1:{port}" in str(info.value)
     assert PASSWORD not in str(info.value) and USER not in str(info.value)
@@ -268,7 +270,7 @@ def secured_server():
 async def test_username_and_password_from_the_url_open_a_session(monkeypatch, secured_server):
     url = secured_server.url.replace("opc.tcp://", f"opc.tcp://{USER}:{PASSWORD}@")
     monkeypatch.setenv("PLANT_OPCUA_URL", url)
-    result = await _adapter().invoke("plant_read_boiler_temp", {})
+    result = await _adapter(allow_insecure_credentials=True).invoke("plant_read_boiler_temp", {})
     assert result["value"] == 71.5
 
 
@@ -276,9 +278,39 @@ async def test_a_wrong_password_is_refused_without_echoing_it(monkeypatch, secur
     url = secured_server.url.replace("opc.tcp://", f"opc.tcp://{USER}:wrong-{PASSWORD}@")
     monkeypatch.setenv("PLANT_OPCUA_URL", url)
     with pytest.raises(AdapterError) as info:
-        await _adapter().invoke("plant_read_boiler_temp", {})
+        await _adapter(allow_insecure_credentials=True).invoke("plant_read_boiler_temp", {})
     assert PASSWORD not in str(info.value)
     assert f"127.0.0.1:{secured_server.port}" in str(info.value)
+
+
+async def test_credentials_without_a_security_policy_are_refused(monkeypatch, secured_server):
+    url = secured_server.url.replace("opc.tcp://", f"opc.tcp://{USER}:{PASSWORD}@")
+    monkeypatch.setenv("PLANT_OPCUA_URL", url)
+    sessions_before = secured_server.sessions_opened
+    with pytest.raises(AdapterError, match="allow_insecure_credentials") as info:
+        await _adapter().invoke("plant_read_boiler_temp", {})
+    assert PASSWORD not in str(info.value) and USER not in str(info.value)
+    assert secured_server.sessions_opened == sessions_before  # refused before anything was sent
+
+
+async def test_no_credentials_and_no_security_policy_still_reads(opcua_url):
+    result = await _adapter().invoke("plant_read_boiler_temp", {})
+    assert result["value"] == 71.5
+
+
+def test_listing_tools_warns_when_security_policy_is_none(caplog):
+    with caplog.at_level("WARNING", logger="legacy2mcp.opcua"):
+        OpcUaAdapter("plant", _settings()).discover_tools()
+    assert any("security_policy 'None'" in r.getMessage() for r in caplog.records)
+
+
+def test_listing_tools_does_not_warn_with_a_security_policy(caplog):
+    settings = _settings(
+        security_policy="Basic256Sha256", client_cert_env="CERT", client_key_env="KEY"
+    )
+    with caplog.at_level("WARNING", logger="legacy2mcp.opcua"):
+        OpcUaAdapter("plant", settings).discover_tools()
+    assert not [r for r in caplog.records if r.levelname == "WARNING"]
 
 
 # --- security string ---------------------------------------------------------

@@ -113,6 +113,16 @@ class AsyncuaReader:
         client = asyncua.Client(url=target.url, timeout=settings.timeout_seconds)
         client.name = "legacy2mcp"
         client.application_uri = "urn:legacy2mcp:client"
+        if (
+            target.username is not None
+            and settings.security_policy == "None"
+            and not settings.allow_insecure_credentials
+        ):
+            raise AdapterError(
+                f"The OPC UA URL in '{settings.url_env}' has a username and password, but "
+                "security_policy is 'None', so they would be sent unencrypted. Set a "
+                "security_policy, or allow_insecure_credentials: true for a lab or isolated network."
+            )
         if target.username is not None:
             client.set_user(target.username)
             client.set_password(target.password or "")
@@ -260,6 +270,12 @@ class OpcUaAdapter(BaseAdapter):
         return f"{self.adapter_id}_read_{queue_tool_suffix(node.name)}"
 
     def discover_tools(self) -> list[ToolDefinition]:
+        if self.settings.security_policy == "None":
+            logger.warning(
+                "OPC UA adapter '%s' uses security_policy 'None': reads are neither signed nor "
+                "encrypted. Set a security_policy for anything outside a lab or isolated network.",
+                self.adapter_id,
+            )
         return [self._read_tool(node) for node in self.settings.nodes]
 
     def _read_tool(self, node: OpcUaNodeSettings) -> ToolDefinition:

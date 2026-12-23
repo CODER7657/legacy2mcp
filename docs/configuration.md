@@ -1100,7 +1100,10 @@ this version.
 For a secured endpoint set `security_policy` (`Basic256Sha256`, `Aes128_Sha256_RsaOaep` or
 `Aes256_Sha256_RsaPss`) and `security_mode` (`SignAndEncrypt` by default, or `Sign`).
 `client_cert_env` and `client_key_env` then name environment variables holding the client
-certificate and key paths, and `server_cert_env` can pin the server's certificate. A template
+certificate and key paths, and `server_cert_env` can pin the server's certificate (recommended in
+production; without it the server's certificate is not pinned). With `security_policy: None` the
+adapter logs a warning when it lists its tools, and refuses a username and password in the URL
+unless `allow_insecure_credentials: true` is set, since they'd be sent unencrypted. A template
 lives at [`examples/opcua/config.template.yaml`](../examples/opcua/config.template.yaml); see
 [security.md](security.md#opc-ua-adapter) for what a call does on the server.
 

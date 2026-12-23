@@ -1245,6 +1245,10 @@ class OpcUaAdapterSettings(BaseModel):
     client_cert_env: str | None = None
     client_key_env: str | None = None
     server_cert_env: str | None = None
+    # A username and password in the URL are refused over an unsecured
+    # channel (security_policy "None"), where they'd cross the network in
+    # the clear. Set this only for a lab or an isolated network.
+    allow_insecure_credentials: bool = False
     # Covers the whole call: connect, secure channel, session, read, close.
     timeout_seconds: float = Field(default=5.0, gt=0, le=60)
     nodes: list[OpcUaNodeSettings] = Field(default_factory=list)
