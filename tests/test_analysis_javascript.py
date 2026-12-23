@@ -106,6 +106,27 @@ def test_side_effects():
     ]
 
 
+def test_payment_sdk_packages_are_side_effects():
+    result = _analyze("pay.js", """
+        const Mollie = require("@mollie/api-client");
+        const Paddle = require("@paddle/paddle-node-sdk");
+        const LS = require("@lemonsqueezy/lemonsqueezy.js");
+        const mollie = Mollie({ apiKey: "k" });
+        async function charge() {
+          await mollie.payments.create({});
+          await mollie.payments.get("tr");
+          await Paddle.products.create({});
+          await LS.checkouts.create({});
+        }
+    """)
+    assert _effects(result, "charge") == [
+        ("payment", "write", "mollie"),
+        ("payment", "read", "mollie"),
+        ("payment", "write", "paddle"),
+        ("payment", "write", "lemonsqueezy"),
+    ]
+
+
 def test_chained_call_falls_back_to_inner_match():
     result = _analyze("q.js", """
         async function f(pool) {

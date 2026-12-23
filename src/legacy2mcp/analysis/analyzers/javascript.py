@@ -57,7 +57,18 @@ _FUNCTION_TYPES = {"arrow_function", "function_expression", "function", "generat
 
 _HTTP_PACKAGES = ("axios", "node-fetch", "got", "superagent", "ky", "undici", "http", "https", "cross-fetch")
 _HTTP_READ = {"get", "head", "options"}
-_PAYMENT_PACKAGES = ("stripe", "braintree", "@paypal/", "paypal-rest-sdk", "square", "razorpay", "@adyen/")
+_PAYMENT_PACKAGES = (
+    "stripe",
+    "braintree",
+    "@paypal/",
+    "paypal-rest-sdk",
+    "square",
+    "razorpay",
+    "@adyen/",
+    "@mollie/api-client",
+    "@paddle/",
+    "@lemonsqueezy/",
+)
 _PAYMENT_READ = {"retrieve", "list", "search", "get", "find"}
 _EMAIL_PACKAGES = ("nodemailer", "@sendgrid/mail", "resend", "postmark", "mailgun", "mailgun.js", "@aws-sdk/client-ses", "sendmail")
 _EMAIL_CALLS = {"sendMail", "sendEmail", "sendmail", "sendTemplate", "sendTransacEmail"}
