@@ -29,6 +29,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   Install with `pip install "legacy2mcp[opcua]"`.
 
 ### Changed
+- **`analyze` applies Flask `register_blueprint()` prefixes** (#338): a route on a
+  blueprint registered with `url_prefix="/api"` is now `/api/users`, not `/users`.
+  As in Flask, that prefix replaces the blueprint's own `url_prefix`, nested
+  blueprints chain, and a blueprint registered twice gives its routes at both
+  URLs. A blueprint's own prefix now also reaches routes in other files of its
+  package. Flow ids and proposed tools for those routes change with the path. A
+  prefix that isn't a string literal is not followed.
 - **`analyze` follows click and typer groups across files** (#184): a group
   attached with `cli.add_command(apps_cli, name="apps")`, in its own file or
   another, or with `app.add_typer(users.app, name="users")` in another file, now
