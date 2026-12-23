@@ -9,7 +9,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import re
-from collections.abc import Callable
+from collections.abc import Callable, Collection, Iterable
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -17,7 +17,7 @@ from pathlib import Path
 from legacy2mcp.analysis import frameworks as fw_detect
 from legacy2mcp.analysis.analyzers import Analyzer, FileResult, Mount, default_analyzers
 from legacy2mcp.analysis.analyzers.base import NestJSGlobalPrefix
-from legacy2mcp.analysis.analyzers.python import join_route
+from legacy2mcp.analysis.analyzers.python import join_route, normalize_path
 from legacy2mcp.analysis.flows import trace_flows
 from legacy2mcp.analysis.graph import Resolver, build_graph
 from legacy2mcp.analysis.orchestration import build_orchestration, find_multimodal
@@ -27,6 +27,7 @@ from legacy2mcp.analysis.model import RISK_LEVELS, Analysis, EntryPoint, Languag
 from legacy2mcp.analysis.walk import read_source_text, walk
 
 _HTTP_VERBS = ("get", "post", "put", "patch", "delete")
+_MAX_BLUEPRINT_PLACES = 1000
 
 
 def run_analysis(
@@ -68,6 +69,7 @@ def run_analysis(
     modules = [r.module for r in results]
     mounts = [m for r in results for m in r.mounts]
     _apply_cli_groups(results)
+    _apply_flask_blueprints(results)
     entry_points = [e for r in results for e in r.entry_points]
     entry_points = _apply_mounts(entry_points, mounts, modules)
     entry_points = _apply_nestjs_global_prefixes(
@@ -153,18 +155,14 @@ def _version() -> str:
 _DEMO_DIRS = {"demo", "demos", "doc", "docs", "docs_src", "example", "examples", "sample", "samples"}
 
 
-def _apply_cli_groups(results: list[FileResult]) -> None:
-    """Name click/typer commands with the group path `add_command` and other files
-    give them: `cli.add_command(apps, "x")` in main.py makes the commands on `apps`
-    `cli x ...`, whatever apps.py calls the group. When a group is attached in two
-    places, or another file uses it in a way that isn't followed, its commands and
-    those of the groups below it keep the names their own file gave. Not noticed: a
-    group its own file hands out (`def get(): return apps`), and a loop over modules
-    that only import their group."""
-    files = {r.module.path: r for r in results if r.module.language == "python"}
-    if not any(r.cli.commands for r in files.values()):
-        return
-    modules = {path.removesuffix(".py").removesuffix("/__init__"): path for path in files}
+def _python_modules(files: Iterable[str]) -> dict[str, str]:
+    """`shop/orders` -> `shop/orders.py`, and a package -> its `__init__.py`."""
+    return {path.removesuffix(".py").removesuffix("/__init__"): path for path in files}
+
+
+def _module_finder(files: Collection[str]) -> Callable[[str, str], str | None]:
+    """Looks up the file a Python file gets when it imports a module."""
+    modules = _python_modules(files)
     src_dirs = {path[: path.rindex("src/") + 4] for path in files if "/src/" in f"/{path}"}
 
     def module_file(importer: str, module: str) -> str | None:
@@ -177,6 +175,32 @@ def _apply_cli_groups(results: list[FileResult]) -> None:
         if not found and len(found := [folder for folder in src_dirs if folder + name in modules]) != 1:
             return None
         return modules[found[0] + name]
+
+    return module_file
+
+
+def _is_demo(file: str, target: str, files: Collection[str]) -> bool:
+    """Whether `file` is an example that uses the program in `target`: it doesn't rename its
+    commands or add routes to it. `docs` inside a package is no example."""
+    folders = file.split("/")[:-1]
+    return any(folder in _DEMO_DIRS and folder not in target.split("/")
+               and not all(f"{'/'.join(folders[:end])}/__init__.py" in files for end in (i, i + 1))
+               for i, folder in enumerate(folders))
+
+
+def _apply_cli_groups(results: list[FileResult]) -> None:
+    """Name click/typer commands with the group path `add_command` and other files
+    give them: `cli.add_command(apps, "x")` in main.py makes the commands on `apps`
+    `cli x ...`, whatever apps.py calls the group. When a group is attached in two
+    places, or another file uses it in a way that isn't followed, its commands and
+    those of the groups below it keep the names their own file gave. Not noticed: a
+    group its own file hands out (`def get(): return apps`), and a loop over modules
+    that only import their group."""
+    files = {r.module.path: r for r in results if r.module.language == "python"}
+    if not any(r.cli.commands for r in files.values()):
+        return
+    modules = _python_modules(files)
+    module_file = _module_finder(files)
 
     def locate(file: str, ref: str | None) -> tuple[str, str] | None:
         """(file, variable) of the group `ref` names in `file`, through imports and re-exports."""
@@ -255,13 +279,6 @@ def _apply_cli_groups(results: list[FileResult]) -> None:
                 groups |= maybe_imported(found, star, seen, whole)
         return groups
 
-    def is_demo(file: str, group: tuple[str, str]) -> bool:
-        """An example that mounts the program doesn't rename it. `docs` inside a package is no example."""
-        folders = file.split("/")[:-1]
-        return any(folder in _DEMO_DIRS and folder not in group[0].split("/")
-                   and not all(f"{'/'.join(folders[:end])}/__init__.py" in files for end in (i, i + 1))
-                   for i, folder in enumerate(folders))
-
     # group -> (parent, name) of each place that attaches it, or None for one that can't be followed
     attached: dict[tuple[str, str], set[tuple[tuple[str, str], str] | None]] = {}
     # (parent, name) -> its children: click keeps only the last of two with one name
@@ -271,10 +288,10 @@ def _apply_cli_groups(results: list[FileResult]) -> None:
         for child, parent, name in r.cli.attached:
             if (group := locate(file, child)) is None:
                 for group in all_groups(maybe, file, child):
-                    if not is_demo(file, group):
+                    if not _is_demo(file, group[0], files):
                         attached.setdefault(group, set()).add(None)
                 continue
-            if is_demo(file, group):
+            if _is_demo(file, group[0], files):
                 continue
             declared, own_name = files[group[0]].cli.groups[group[1]]
             name = name or own_name
@@ -288,7 +305,7 @@ def _apply_cli_groups(results: list[FileResult]) -> None:
             if key not in unread:
                 unread[key] = all_groups(maybe_imported, file, target)
             for group in unread[key]:
-                if not is_demo(file, group):
+                if not _is_demo(file, group[0], files):
                     attached.setdefault(group, set()).add(None)
         for var, parent, name in r.cli.declared:
             children.setdefault((locate(file, parent), name), set()).add((file, var))
@@ -318,6 +335,88 @@ def _apply_cli_groups(results: list[FileResult]) -> None:
             path = path_of(locate(file, group))
             if path is not None:
                 ep.name = " ".join(["cli", *path, command])
+
+
+def _apply_flask_blueprints(results: list[FileResult]) -> None:
+    """Give Flask routes the URL their blueprint is registered at. The prefix in
+    `register_blueprint(bp, url_prefix="/v1")` replaces the blueprint's own one, a
+    blueprint registered on another one comes after its prefix, and one registered in
+    two places serves its routes at both. A registration in an example app is skipped,
+    and so is one whose place can't be told: the prefix can't be read, or the parent may
+    be one of several or has no known place itself. When none is left, the blueprint's
+    own prefix is used."""
+    files = {r.module.path: r for r in results if r.module.language == "python"}
+    if not any(r.blueprints.routes for r in files.values()):
+        return
+    module_file = _module_finder(files)
+
+    def locate(file: str, ref: str | None) -> tuple[str, str] | None:
+        """(file, variable) of the blueprint `ref` names in `file`, through imports and re-exports."""
+        seen = set()
+        while ref and (file, ref) not in seen:
+            seen.add((file, ref))
+            module, _, var = ref.rpartition(".")
+            if module:
+                if (found := module_file(file, module)) is None:
+                    return None
+                file = found
+            if var in files[file].blueprints.own:
+                return (file, var)
+            ref = files[file].blueprints.imports.get(var)
+        return None
+
+    # blueprint -> (blueprint it is registered on or None for the app, prefix the call
+    # gives) of each registration, or None for one that can't be followed
+    places: dict[tuple[str, str], list[tuple[tuple[str, str] | None, str | None] | None]] = {}
+    for file, r in files.items():
+        for child, parents, readable, prefix in r.blueprints.registered:
+            blueprint = locate(file, child)
+            if blueprint and not _is_demo(file, blueprint[0], files):
+                found = {locate(file, parent) for parent in parents} or {None}
+                known = readable and len(found) == 1
+                places.setdefault(blueprint, []).append((found.pop(), prefix) if known else None)
+
+    served_at: dict[tuple[str, str], list[str]] = {}
+
+    def prefixes_of(blueprint: tuple[str, str]) -> list[str]:
+        """Every prefix the blueprint is served at, or its own one when that isn't known."""
+        if blueprint in served_at:
+            return served_at[blueprint]
+        found: list[str] = []
+        todo = [(blueprint, "")]
+        seen = set(todo)
+        while todo:
+            current, below = todo.pop(0)
+            for place in places.get(current, [(None, None)]):
+                if place is None:
+                    continue
+                parent, given = place
+                prefix = files[current[0]].blueprints.own[current[1]] if given is None else given
+                if prefix is None:
+                    continue
+                prefix = join_route(prefix, below) if prefix and below else prefix or below
+                if parent is None:
+                    found.append(prefix)
+                elif (parent, prefix) not in seen:
+                    seen.add((parent, prefix))
+                    todo.append((parent, prefix))
+            if len(seen) > _MAX_BLUEPRINT_PLACES:  # a cycle, or not a real app
+                found = []
+                break
+        own = files[blueprint[0]].blueprints.own[blueprint[1]]
+        if not found and own is not None:
+            found = [own]
+        served_at[blueprint] = found
+        return found
+
+    for file, r in files.items():
+        served: dict[int, list[EntryPoint]] = {}
+        for ep, ref, route in r.blueprints.routes:
+            blueprint = locate(file, ref)
+            prefixes = prefixes_of(blueprint) if blueprint else []
+            if paths := dict.fromkeys(normalize_path(join_route(prefix, route)) for prefix in prefixes):
+                served[id(ep)] = [replace(ep, path=path, name=f"{ep.method} {path}") for path in paths]
+        r.entry_points = [new for ep in r.entry_points for new in served.get(id(ep), [ep])]
 
 
 def _apply_mounts(entry_points: list[EntryPoint], mounts: list[Mount], modules: list[Module]) -> list[EntryPoint]:

@@ -19,9 +19,10 @@ from __future__ import annotations
 import ast
 import re
 from collections import Counter
-from collections.abc import Iterator
+from collections.abc import Iterable, Iterator
+from typing import TypeGuard
 
-from legacy2mcp.analysis.analyzers.base import CliGroups, FileResult, Mount
+from legacy2mcp.analysis.analyzers.base import Blueprints, CliGroups, FileResult, Mount
 from legacy2mcp.analysis.analyzers.common import sql_effect
 from legacy2mcp.analysis.model import Class, EntryPoint, Function, MethodBranch, Module, Param, SideEffect
 from legacy2mcp.analysis.walk import SourceFile
@@ -170,6 +171,22 @@ def _str_const(node: ast.AST | None) -> str | None:
     if isinstance(node, ast.Constant) and isinstance(node.value, str):
         return node.value
     return None
+
+
+def _url_prefix(call: ast.Call) -> tuple[bool, str | None]:
+    """The `url_prefix` a call gives, None when it gives none, and whether it could be read."""
+    given = {kw.arg: kw.value for kw in call.keywords}
+    if "url_prefix" not in given:
+        return None not in given, None  # **options may hold one
+    value = given["url_prefix"]
+    if isinstance(value, ast.Constant) and value.value is None:
+        return True, None
+    return _str_const(value) is not None, _str_const(value)
+
+
+def _is_blueprint(node: ast.AST | None, imports: _Imports) -> TypeGuard[ast.Call]:
+    # imported from Flask or a library built on it, not a class this file defines
+    return isinstance(node, ast.Call) and imports.qualify(dotted(node.func) or "").endswith(".Blueprint")
 
 
 def _click_default_name(func_name: str) -> str | None:
@@ -491,6 +508,8 @@ class _Imports:
         source = self.source(node)
         for alias in node.names:
             if alias.name == "*":
+                if source == "flask":
+                    self.map.setdefault("Blueprint", "flask.Blueprint")
                 continue
             target = f"{source}.{alias.name}" if source else alias.name
             self.map[alias.asname or alias.name] = target
@@ -799,6 +818,133 @@ def join_route(prefix: str, route: str) -> str:
     return joined if joined.startswith("/") else "/" + joined
 
 
+class _BlueprintNames:
+    """Which blueprint a name stands for where it is used. App factories import their
+    blueprints inside a function, often each one as `bp`, so the closest import above
+    the use counts. A name that could be something else is not resolved."""
+
+    def __init__(self, tree: ast.Module, imports: _Imports, own: Iterable[str]):
+        self.own = set(own)
+        self._tree = tree
+        self._names = imports
+        self._scopes: dict[int, tuple[ast.AST, ...]] = {}  # call -> the scopes around it
+        self._bound: dict[int, set[str]] = {}  # scope -> names it binds other than by an import
+        self._made: dict[int, set[str]] = {}  # scope -> names it gives a new blueprint
+        self._attributes: set[str] = set()  # `self.bp` and the like that hold one
+        # scope -> name -> (position, target, block it is in) of each import
+        self._imports: dict[int, dict[str, list[tuple[tuple[int, int], str, int]]]] = {}
+
+    def _read_scopes(self) -> None:
+        stack: list[tuple[ast.AST, tuple[ast.AST, ...]]] = [(self._tree, (self._tree,))]
+        while stack:
+            node, scopes = stack.pop()
+            bound = self._bound.setdefault(id(scopes[-1]), set())
+            for _, value in ast.iter_fields(node):
+                for child in value if isinstance(value, list) else [value]:
+                    if not isinstance(child, ast.AST):
+                        continue
+                    inner = scopes
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                        # a method doesn't see the names of its class body
+                        inner = (*(s for s in scopes if not isinstance(s, ast.ClassDef)), child)
+                    elif isinstance(child, ast.ClassDef):
+                        inner = (*scopes, child)
+                    elif isinstance(child, ast.Call):
+                        self._scopes[id(child)] = scopes
+                    elif isinstance(child, (ast.Import, ast.ImportFrom)):
+                        imports = _Imports(self._names.module_name, self._names.is_package)
+                        imports.add(child)
+                        for name, target in imports.map.items():
+                            self._imports.setdefault(id(scopes[-1]), {}).setdefault(name, []).append(
+                                ((child.lineno, child.col_offset), target, id(value)))
+                    elif isinstance(child, ast.Name) and isinstance(child.ctx, ast.Store):
+                        # a module's bare `bp: Blueprint` binds nothing
+                        if not (isinstance(node, ast.AnnAssign) and node.value is None and scopes[-1] is self._tree):
+                            bound.add(child.id)
+                    elif isinstance(child, (ast.Assign, ast.AnnAssign, ast.NamedExpr)):
+                        if _is_blueprint(child.value, self._names):
+                            for target in child.targets if isinstance(child, ast.Assign) else [child.target]:
+                                if isinstance(target, ast.Name):
+                                    self._made.setdefault(id(scopes[-1]), set()).add(target.id)
+                                elif isinstance(target, ast.Attribute) and (on := dotted(target)):
+                                    self._attributes.add(on)
+                    elif isinstance(child, ast.arg):
+                        bound.add(child.arg)
+                    elif isinstance(child, (ast.ExceptHandler, ast.MatchAs, ast.MatchStar)) and child.name:
+                        bound.add(child.name)
+                    elif isinstance(child, ast.MatchMapping) and child.rest:
+                        bound.add(child.rest)
+                    elif isinstance(child, ast.Global):
+                        self._bound[id(self._tree)].update(child.names)
+                    # decorators, defaults and base classes run in the enclosing scope
+                    outside: list[ast.expr | None] = []
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)):
+                        bound.add(child.name)
+                        outside += child.decorator_list
+                    if isinstance(child, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                        outside += [*child.args.defaults, *child.args.kw_defaults]
+                    elif isinstance(child, ast.ClassDef):
+                        outside += [*child.bases, *(kw.value for kw in child.keywords)]
+                    stack.extend((ast.Expr(value=node), scopes) for node in outside if node)
+                    stack.append((child, inner))
+
+    def resolve(self, name: str | None, call: ast.Call) -> str | None:
+        """The blueprint `name` refers to at `call`, or None when it can't be told."""
+        if not name or "()" in name or "[]" in name:
+            return None
+        if not self._bound:  # most files have no route or blueprint to look up
+            self._read_scopes()
+        head, _, rest = name.partition(".")
+        scopes = self._scopes[id(call)]
+        for scope in reversed(scopes):
+            imported = self._imports.get(id(scope), {}).get(head, [])
+            if head in self._bound.get(id(scope), ()):
+                return head if head in self.own and scope is self._tree and not imported and not rest else None
+            if not imported:
+                continue
+            if len({target for _, target, _ in imported}) > 1:
+                # `bp` imported from several modules: follow only imports that run one after the other
+                if scope is not scopes[-1] or len({block for _, _, block in imported}) > 1:
+                    return None
+                imported = [found for found in imported if found[0] < (call.lineno, call.col_offset)]
+            if not imported:
+                return None
+            target = max(imported)[1]
+            return f"{target}.{rest}" if rest else target
+        return None
+
+    def candidates(self, name: str | None, call: ast.Call) -> list[str]:
+        """What `name` may refer to at `call` when several imports bind it."""
+        head, _, rest = (name or "").partition(".")
+        for scope in reversed(self._scopes.get(id(call), ())):
+            if head in self._bound.get(id(scope), ()):
+                return []
+            if imported := self._imports.get(id(scope), {}).get(head):
+                return sorted({f"{target}.{rest}" if rest else target for _, target, _ in imported})
+        return []
+
+    def is_unplaced_parent(self, name: str | None, call: ast.Call) -> bool:
+        """Whether `name` is, or may be, a blueprint whose own place isn't known: one made in
+        a function, or an argument. `def init_app(app)` and `def setup(server: Flask)` take
+        the app, `def attach(parent)` may take a blueprint."""
+        if name in self._attributes:
+            return True
+        for scope in reversed(self._scopes.get(id(call), ())):
+            if name in self._made.get(id(scope), ()):
+                return True
+            if isinstance(scope, (ast.FunctionDef, ast.AsyncFunctionDef, ast.Lambda)):
+                args = scope.args
+                for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs, args.vararg, args.kwarg):
+                    if arg and arg.arg == name:
+                        # an annotation may be quoted
+                        written = _str_const(arg.annotation) or (dotted(arg.annotation) if arg.annotation else None)
+                        kind = self._names.qualify(written or "").split(".")[-1]
+                        return kind == "Blueprint" or not ("app" in name.lower() or kind in {"Flask", "Quart"})
+            if name in self._bound.get(id(scope), ()) or name in self._imports.get(id(scope), {}):
+                return False
+        return False
+
+
 class PythonAnalyzer:
     languages = ("python",)
 
@@ -834,6 +980,10 @@ class PythonAnalyzer:
             result.cli.attached = self._cli_attachments(tree, result.cli.groups)
         result.cli.unread = self._cli_unread(tree, nodes, imports, top_imports.map)
         result.mounts.extend(self._include_router_mounts(tree, source.rel, imports, prefixes))
+        result.blueprints = Blueprints(own=self._own_blueprints(tree, imports),
+                                       imports=self._kept_imports(tree, top_imports))
+        blueprint_names = _BlueprintNames(tree, imports, result.blueprints.own)
+        result.blueprints.registered = self._registered_blueprints(nodes, imports, blueprint_names)
         redis_vars = self._client_vars(tree, imports, _REDIS_CLIENTS)
         es_vars = self._client_vars(tree, imports, _ES_CLIENTS)
         email_vars = self._client_vars(tree, imports, _EMAIL_CLIENTS)
@@ -864,7 +1014,7 @@ class PythonAnalyzer:
                 )
             )
             result.entry_points.extend(self._decorator_entry_points(node, qualname, source.rel, imports, prefixes, groups,
-                                                                    result.cli))
+                                                                    result.cli, result.blueprints, blueprint_names))
 
         for node in tree.body:
             if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef)):
@@ -896,7 +1046,7 @@ class PythonAnalyzer:
             if eps or mounts:
                 result.frameworks.add("django")
 
-        call_eps = self._call_entry_points(tree, source.rel, imports, prefixes)
+        call_eps = self._call_entry_points(tree, source.rel, imports, prefixes, result.blueprints, blueprint_names)
         if any(ep.framework == "flask" for ep in call_eps):
             result.frameworks.add("flask")
         result.entry_points.extend(call_eps)
@@ -930,6 +1080,62 @@ class PythonAnalyzer:
                 if kw.arg in {"url_prefix", "prefix"} and _str_const(kw.value):
                     prefixes[target.id] = _str_const(kw.value) or ""
         return prefixes
+
+    @staticmethod
+    def _own_blueprints(tree: ast.Module, imports: _Imports) -> dict[str, str | None]:
+        """Module-level `bp = Blueprint("orders", __name__, url_prefix="/orders")`, with its
+        prefix ("" when it has none). A name bound twice is left out."""
+        own: dict[str, str | None] = {}
+        for node in _module_level_statements(tree):
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target = node.targets[0]
+            elif isinstance(node, ast.AnnAssign):
+                target = node.target
+            else:
+                continue
+            if isinstance(target, ast.Name) and _is_blueprint(node.value, imports):
+                readable, prefix = _url_prefix(node.value)
+                own[target.id] = (prefix or "") if readable else None
+        if own:
+            bound = _bound_at_top(_module_level_nodes(tree))
+            own = {name: prefix for name, prefix in own.items() if bound[name] == 1}
+        return own
+
+    @staticmethod
+    def _kept_imports(tree: ast.Module, imports: _Imports) -> dict[str, str]:
+        """The module-level imports whose name isn't bound to anything else in the module."""
+        top = _module_level_nodes(tree)
+        bound = _bound_at_top(top)
+        same: Counter[tuple[str, str]] = Counter()
+        for node in top:
+            if isinstance(node, (ast.Import, ast.ImportFrom)):
+                one = _Imports(imports.module_name, imports.is_package)
+                one.add(node)
+                same.update(one.map.items())
+            elif isinstance(node, ast.AnnAssign) and node.value is None and isinstance(node.target, ast.Name):
+                bound[node.target.id] -= 1  # `bp: Blueprint` binds nothing
+        return {name: target for name, target in imports.map.items() if same[name, target] == bound[name]}
+
+    @staticmethod
+    def _registered_blueprints(
+        nodes: list[ast.AST], imports: _Imports, names: _BlueprintNames
+    ) -> list[tuple[str, list[str], bool, str | None]]:
+        """Each `parent.register_blueprint(child, url_prefix=...)` whose child is known."""
+        found = []
+        for node in nodes:
+            if not (isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+                    and node.func.attr == "register_blueprint"):
+                continue
+            kwargs = {kw.arg: kw.value for kw in node.keywords}
+            child = names.resolve(dotted(node.args[0] if node.args else kwargs.get("blueprint")), node)
+            on = dotted(node.func.value)
+            parent = names.resolve(on, node)
+            readable, prefix = _url_prefix(node)
+            if child:
+                unknown = parent is None and names.is_unplaced_parent(on, node)
+                parents = [parent] if parent else names.candidates(on, node)
+                found.append((child, parents, readable and not unknown, prefix))
+        return found
 
     @staticmethod
     def _cli_group_paths(
@@ -1264,7 +1470,8 @@ class PythonAnalyzer:
                 return [m.upper() for m in (_str_const(e) for e in kw.value.elts) if m] or [default]
         return [default]
 
-    def _decorator_entry_points(self, func, qualname, rel, imports, prefixes, groups, cli: CliGroups) -> list[EntryPoint]:
+    def _decorator_entry_points(self, func, qualname, rel, imports, prefixes, groups, cli: CliGroups,
+                                blueprints: Blueprints, blueprint_names: _BlueprintNames) -> list[EntryPoint]:
         eps: list[EntryPoint] = []
         handler = f"{rel}::{qualname}"
         params = _params(func)
@@ -1288,6 +1495,7 @@ class PythonAnalyzer:
                 methods = self._route_methods(call.keywords, "GET") if attr == "route" else [attr.upper()]
                 framework = "fastapi" if any(t.startswith("fastapi") for t in imports.map.values()) else "flask"
                 path = normalize_path(join_route(prefixes.get(receiver, ""), raw_path))
+                blueprint = blueprint_names.resolve(receiver, call) if framework == "flask" else None
                 for method in methods:
                     eps.append(
                         EntryPoint(
@@ -1295,6 +1503,8 @@ class PythonAnalyzer:
                             name=f"{method} {path}", method=method, path=path, params=params,
                         )
                     )
+                    if blueprint:
+                        blueprints.routes.append((eps[-1], blueprint, raw_path))
                 continue
 
             # Django REST framework / django.views.decorators method restrictions are
@@ -1332,7 +1542,9 @@ class PythonAnalyzer:
         tree: ast.Module,
         rel: str,
         imports: _Imports,
-        prefixes: dict[str, str] | None = None,
+        prefixes: dict[str, str],
+        blueprints: Blueprints,
+        blueprint_names: _BlueprintNames,
     ) -> list[EntryPoint]:
         """Entry points registered by a call rather than a decorator."""
         as_view_vars: dict[str, str] = {}
@@ -1375,7 +1587,8 @@ class PythonAnalyzer:
                     continue
                 local = target if "." not in target and target not in imports.map else None
                 handler = f"{rel}::{local}" if local else imports.qualify(target)
-                path = normalize_path(join_route((prefixes or {}).get(receiver, ""), raw_path))
+                path = normalize_path(join_route(prefixes.get(receiver, ""), raw_path))
+                blueprint = blueprint_names.resolve(receiver, node)
                 for method in self._route_methods(node.keywords, "ANY" if is_as_view else "GET"):
                     eps.append(
                         EntryPoint(
@@ -1389,6 +1602,8 @@ class PythonAnalyzer:
                             path=path,
                         )
                     )
+                    if blueprint:
+                        blueprints.routes.append((eps[-1], blueprint, raw_path))
             # scheduler.add_job(func, "cron", ...)
             elif last == "add_job" and node.args:
                 target = dotted(node.args[0])

@@ -59,11 +59,31 @@ class CliGroups:
 
 
 @dataclass
+class Blueprints:
+    """The Flask blueprints a Python file defines, uses and registers, joined
+    across files by the pipeline. A blueprint is named as the file sees it: a
+    variable of its own, or the qualified target of an import."""
+
+    # variable -> the blueprint's own `url_prefix`; None when it can't be read
+    own: dict[str, str | None] = field(default_factory=dict)
+    # module-level imports, to follow a blueprint re-exported by a package; a name
+    # that is bound again is left out
+    imports: dict[str, str] = field(default_factory=dict)
+    # (entry point, blueprint, path as written on the route)
+    routes: list[tuple[EntryPoint, str, str]] = field(default_factory=list)
+    # `parent.register_blueprint(child, url_prefix=...)`: (child, what the parent may
+    # be, whether the parent and the prefix could be read, the prefix or None when the
+    # call gives none)
+    registered: list[tuple[str, list[str], bool, str | None]] = field(default_factory=list)
+
+
+@dataclass
 class FileResult:
     module: Module
     entry_points: list[EntryPoint] = field(default_factory=list)
     mounts: list[Mount] = field(default_factory=list)
     cli: CliGroups = field(default_factory=CliGroups)
+    blueprints: Blueprints = field(default_factory=Blueprints)
     frameworks: set[str] = field(default_factory=set)
     nestjs_global_prefixes: list[NestJSGlobalPrefix] = field(default_factory=list)
     # CFML: an Application.cfc whose per-request prelude checks the caller

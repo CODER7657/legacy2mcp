@@ -548,6 +548,311 @@ def test_fastapi_include_router_skips_other_decorators(tmp_path):
     assert "POST /p/b" in [ep.name for ep in run_analysis(tmp_path).entry_points]
 
 
+def _route_names(tmp_path, files):
+    _write(tmp_path, files)
+    return sorted(ep.name for ep in run_analysis(tmp_path).entry_points)
+
+
+_ORDERS_BP = """
+    from flask import Blueprint
+    bp = Blueprint("orders", __name__, url_prefix="/orders")
+
+    @bp.route("/<int:order_id>", methods=["GET", "DELETE"])
+    def order(order_id): ...
+"""
+
+
+@pytest.mark.parametrize(
+    "options, served",
+    [
+        ("", "/orders/{order_id}"),
+        (', url_prefix="/v1"', "/v1/{order_id}"),  # replaces the blueprint's own prefix
+        (', url_prefix="/v1/"', "/v1/{order_id}"),
+        (', url_prefix=""', "/{order_id}"),
+        (", url_prefix=None", "/orders/{order_id}"),
+        (', url_prefix="/<tenant>"', "/{tenant}/{order_id}"),
+        (", url_prefix=PREFIX", "/orders/{order_id}"),  # can't be read: keep the own prefix
+        (", **options", "/orders/{order_id}"),
+    ],
+)
+def test_flask_register_blueprint_prefix(tmp_path, options, served):
+    assert _route_names(tmp_path, {
+        "orders.py": _ORDERS_BP,
+        "app.py": f"""
+            from flask import Flask
+            import orders
+            app = Flask(__name__)
+            app.register_blueprint(orders.bp{options})
+        """,
+    }) == [f"DELETE {served}", f"GET {served}"]
+
+
+def test_flask_blueprint_routes_in_another_file(tmp_path):
+    """The layout of the Flask Mega-Tutorial: the package defines `bp`, its modules
+    add routes, and the app factory imports every blueprint inside a function."""
+    package = """
+        from flask import Blueprint
+        bp = Blueprint("{name}", __name__{options})
+        from app.{name} import routes
+    """
+    routes = """
+        from app.{name} import bp
+
+        @bp.route("/{name}-page")
+        def page(): ...
+    """
+    assert _route_names(tmp_path, {
+        "app/__init__.py": """
+            from flask import Flask
+
+            def create_app():
+                app = Flask(__name__)
+                from app.auth import bp
+                app.register_blueprint(bp, url_prefix="/auth")
+                from app.api import bp
+                app.register_blueprint(bp, url_prefix="/api")
+                from .main import bp as main_bp
+                app.register_blueprint(main_bp)
+                return app
+        """,
+        **{f"app/{name}/__init__.py": package.format(name=name, options=options)
+           for name, options in {"auth": "", "api": "", "main": ', url_prefix="/main"'}.items()},
+        **{f"app/{name}/routes.py": routes.format(name=name) for name in ("auth", "api", "main")},
+    }) == ["GET /api/api-page", "GET /auth/auth-page", "GET /main/main-page"]
+
+
+def test_flask_nested_and_repeated_blueprints(tmp_path):
+    assert _route_names(tmp_path, {
+        "orders.py": _ORDERS_BP.replace(', "DELETE"', ""),
+        "app.py": """
+            from flask import Blueprint, Flask
+            from orders import bp as orders_bp
+
+            api = Blueprint("api", __name__, url_prefix="/api")
+            admin: Blueprint = Blueprint("admin", __name__, url_prefix="/admin")
+
+            @admin.get("/users")
+            def users(): ...
+
+            api.register_blueprint(orders_bp)
+            api.register_blueprint(admin, url_prefix="/staff")
+            app = Flask(__name__)
+            app.register_blueprint(api, url_prefix="/v1")
+            app.register_blueprint(api, url_prefix="/v2", name="api2")
+        """,
+    }) == ["GET /v1/orders/{order_id}", "GET /v1/staff/users", "GET /v2/orders/{order_id}", "GET /v2/staff/users"]
+
+
+def test_flask_register_blueprint_covers_add_url_rule(tmp_path):
+    assert _route_names(tmp_path, {
+        "items.py": """
+            from flask import Blueprint
+            from flask.views import MethodView
+            bp = Blueprint("items", __name__, url_prefix="/items")
+
+            class Items(MethodView):
+                def get(self): ...
+                def post(self): ...
+
+            def ping(): ...
+
+            bp.add_url_rule("/all", view_func=Items.as_view("items"))
+            bp.add_url_rule("/ping", view_func=ping)
+        """,
+        "app.py": """
+            from flask import Flask
+            from items import bp
+            Flask(__name__).register_blueprint(bp, url_prefix="/v1")
+        """,
+    }) == ["GET /v1/all", "GET /v1/ping", "POST /v1/all"]
+
+
+def test_flask_blueprint_prefix_is_not_guessed(tmp_path):
+    """A name that may be any blueprint, a cycle or an unknown import changes nothing."""
+    assert _route_names(tmp_path, {
+        "app.py": """
+            from flask import Blueprint, Flask
+            from missing import other
+            app = Flask(__name__)
+            bp = Blueprint("a", __name__, url_prefix="/a")
+            loop = Blueprint("loop", __name__, url_prefix="/loop")
+
+            @app.get("/health")
+            def health(): ...
+
+            @bp.get("/x")
+            def x(): ...
+
+            @loop.get("/y")
+            def y(): ...
+
+            @other.bp.get("/z")
+            def z(): ...
+
+            def attach(app, bp):
+                app.register_blueprint(bp, url_prefix="/wrong")
+
+            for bp_ in (bp,):
+                app.register_blueprint(bp_, url_prefix="/wrong")
+            app.register_blueprint(other, url_prefix="/wrong")
+            loop.register_blueprint(loop, url_prefix="/wrong")
+            app.register_blueprint()
+        """,
+    }) == ["GET /a/x", "GET /health", "GET /loop/y", "GET /z"]
+
+
+_TWO_BPS = {
+    name + ".py": f"""
+        from flask import Blueprint
+        bp = Blueprint("{name}", __name__, url_prefix="/{name}")
+
+        @bp.get("/x")
+        def x(): ...
+    """
+    for name in ("a", "b")
+}
+
+
+@pytest.mark.parametrize(
+    "body, served",
+    [
+        # which `bp` it is can't be told, so nothing changes
+        ("from a import bp\nfrom b import bp as other\nbp = other\nREGISTER", ["/a/x", "/b/x"]),
+        ("try:\n    from a import bp\nexcept ImportError:\n    from b import bp\nREGISTER", ["/a/x", "/b/x"]),
+        ("from a import bp\ndef attach():\n    REGISTER\nattach()\nfrom b import bp", ["/a/x", "/b/x"]),
+        ("from a import bp\n(lambda bp: REGISTER)(None)", ["/a/x", "/b/x"]),
+        ("from a import bp\n[REGISTER for bp in ()]", ["/a/x", "/b/x"]),
+        ("REGISTER\nfrom a import bp\nfrom b import bp", ["/a/x", "/b/x"]),
+        ("from a import bp\ntry:\n    pass\nexcept Exception as bp:\n    REGISTER", ["/a/x", "/b/x"]),
+        ("from a import bp\nmatch app:\n    case bp:\n        REGISTER", ["/a/x", "/b/x"]),
+        ("from a import bp\nmatch app:\n    case [*bp]:\n        REGISTER", ["/a/x", "/b/x"]),
+        ("from a import bp\nmatch app:\n    case {**bp}:\n        REGISTER", ["/a/x", "/b/x"]),
+        # the parent is a blueprint, but where it is served isn't known
+        ("from a import bp\ndef make():\n    app = Blueprint('p', __name__)\n    REGISTER", ["/a/x", "/b/x"]),
+        # another scope's `bp` doesn't matter
+        ("from a import bp\nclass C:\n    from b import bp\nREGISTER", ["/b/x", "/v/x"]),
+        ("from a import bp\ndef other():\n    from b import bp\nREGISTER", ["/b/x", "/v/x"]),
+        ("from a import bp\ndef attach(app=REGISTER): ...", ["/b/x", "/v/x"]),
+        ("from a import bp\nREGISTER\nfrom b import bp", ["/b/x", "/v/x"]),
+        # the same URL twice is one route
+        ("from a import bp\nREGISTER\napp.register_blueprint(bp, name='again', url_prefix='/v/')", ["/b/x", "/v/x"]),
+    ],
+)
+def test_flask_blueprint_name_is_followed_only_when_certain(tmp_path, body, served):
+    body = body.replace("REGISTER", "app.register_blueprint(bp, url_prefix='/v')")
+    assert _route_names(tmp_path, {
+        **_TWO_BPS, "app.py": "from flask import Blueprint, Flask\napp = Flask(__name__)\n" + body + "\n",
+    }) == [f"GET {path}" for path in served]
+
+
+_API = "api = Blueprint('api', __name__, url_prefix='/api')\n"
+_ON_API = "from a import bp\n" + _API
+
+
+@pytest.mark.parametrize(
+    "body, served",
+    [
+        # the parent is a blueprint whose place can't be told, so nothing changes
+        (_ON_API + "api.register_blueprint(bp, url_prefix='/c')\napp.register_blueprint(api, url_prefix=P)", "/a/x"),
+        (_ON_API + "def attach(parent):\n    parent.register_blueprint(bp, url_prefix='/c')\nattach(api)", "/a/x"),
+        (_ON_API + "def attach(app: Blueprint):\n    app.register_blueprint(bp, url_prefix='/c')\nattach(api)", "/a/x"),
+        ("from a import bp\ndef make():\n    p: Blueprint = Blueprint('p', __name__)\n"
+         "    p.register_blueprint(bp, url_prefix='/c')", "/a/x"),
+        ("from a import bp\ntry:\n    from one import api\nexcept ImportError:\n    from two import api\n"
+         "api.register_blueprint(bp, url_prefix='/c')", "/a/x"),
+        # one place that can be told is enough
+        (_ON_API + "api.register_blueprint(bp, url_prefix='/c')\napp.register_blueprint(api, url_prefix=P)\n"
+         "app.register_blueprint(api, url_prefix='/v2', name='v2')", "/v2/c/x"),
+        # the argument is the app
+        ("from a import bp\ndef init_app(app):\n    app.register_blueprint(bp, url_prefix='/c')", "/c/x"),
+        ("from a import bp\ndef setup(server: Flask):\n    server.register_blueprint(bp, url_prefix='/c')", "/c/x"),
+        ("from a import bp\ndef setup(server: 'Flask'):\n    server.register_blueprint(bp, url_prefix='/c')", "/c/x"),
+        ("from a import bp\nfrom flask import Flask as Web\ndef setup(server: Web):\n"
+         "    server.register_blueprint(bp, url_prefix='/c')", "/c/x"),
+        ("from a import bp\ndef attach(app: 'Blueprint'):\n    app.register_blueprint(bp, url_prefix='/c')", "/a/x"),
+        # another scope's name says nothing about this one
+        ("from a import bp\ndef other():\n    app: Blueprint = Blueprint('p', __name__)\n"
+         "app.register_blueprint(bp, url_prefix='/c')", "/c/x"),
+        ("from a import bp\nfrom one import api as my_app\ndef init_app(my_app):\n"
+         "    my_app.register_blueprint(bp, url_prefix='/c')", "/c/x"),
+        ("from a import bp\nclass Site:\n    def __init__(self):\n        self.bp = Blueprint('p', __name__)\n"
+         "    def attach(self):\n        self.bp.register_blueprint(bp, url_prefix='/c')", "/a/x"),
+        ("from a import bp\noptions = {}\napp.register_blueprint(bp, **options, url_prefix='/c')", "/c/x"),
+        ("from a import bp\ndef f(bp=app.register_blueprint(bp, url_prefix='/c')): ...", "/c/x"),
+        ("from a import bp\nf = lambda bp=app.register_blueprint(bp, url_prefix='/c'): 1", "/c/x"),
+    ],
+)
+def test_flask_parent_blueprint_is_followed_only_when_certain(tmp_path, body, served):
+    parent = "from flask import Blueprint\n" + _API
+    assert _route_names(tmp_path, {
+        "a.py": _TWO_BPS["a.py"], "one.py": parent, "two.py": parent,
+        "app.py": "from flask import Blueprint, Flask\napp = Flask(__name__)\n" + body + "\n",
+    }) == [f"GET {served}"]
+
+
+@pytest.mark.parametrize(
+    "facade, body, served",
+    [
+        # `bp` is bound again where it is re-exported: it isn't a.py's any more
+        ("from a import bp\nfrom b import bp as other\nbp = other", "from facade import bp\nREGISTER",
+         {"a.py": "/a/x", "b.py": "/b/x"}),
+        ("from a import bp\nbp: object\nfrom a import bp", "from facade import bp\nREGISTER",
+         {"a.py": "/v/x", "b.py": "/b/x"}),
+        ("from a import bp", "from facade import bp\nREGISTER", {"a.py": "/v/x", "b.py": "/b/x"}),
+        # two imports on one line run in order
+        ("", "from a import bp; REGISTER; from b import bp", {"a.py": "/v/x", "b.py": "/b/x"}),
+    ],
+)
+def test_flask_blueprint_routes_keep_their_handler(tmp_path, facade, body, served):
+    body = body.replace("REGISTER", "app.register_blueprint(bp, url_prefix='/v')")
+    _write(tmp_path, {**_TWO_BPS, "facade.py": facade,
+                      "app.py": "from flask import Flask\napp = Flask(__name__)\n" + body + "\n"})
+    assert {ep.file: ep.path for ep in run_analysis(tmp_path).entry_points} == served
+
+
+def test_flask_star_import_gives_blueprint(tmp_path):
+    assert _route_names(tmp_path, {
+        "a.py": _TWO_BPS["a.py"].replace("import Blueprint", "import *"),
+        "app.py": "from flask import *\nfrom a import bp\nFlask(__name__).register_blueprint(bp, url_prefix='/v')\n",
+    }) == ["GET /v/x"]
+
+
+def test_other_blueprint_classes_are_left_alone(tmp_path):
+    assert _route_names(tmp_path, {"app.py": """
+        class Blueprint: ...
+        bp = Blueprint("x", __name__)
+
+        @bp.get("/x")
+        def x(): ...
+
+        Registry().register_blueprint(bp, url_prefix="/v")
+    """}) == ["GET /x"]
+
+
+def test_flask_example_app_adds_no_routes(tmp_path):
+    """An example that registers the app's blueprint isn't where the app serves it,
+    but an example's own blueprint is."""
+    register = "from flask import Flask\nfrom {0} import bp\nFlask(__name__).register_blueprint(bp, url_prefix='{1}')\n"
+    assert _route_names(tmp_path, {
+        "a.py": _TWO_BPS["a.py"],
+        "app.py": register.format("a", "/api"),
+        "examples/demo.py": register.format("a", "/demo"),
+        "examples/b.py": _TWO_BPS["b.py"],
+        "examples/own.py": register.format("examples.b", "/own"),
+    }) == ["GET /api/x", "GET /own/x"]
+
+
+@pytest.mark.parametrize("depth, times, served", [(40, 2, "/top/x"), (3000, 1, "/a/x")])
+def test_flask_deep_blueprint_nesting_is_bounded(tmp_path, depth, times, served):
+    lines = ["from flask import Blueprint, Flask", "p0 = Blueprint('p0', __name__, url_prefix='/a')",
+             "@p0.get('/x')", "def x(): ..."]
+    for i in range(1, depth):
+        lines.append(f"p{i} = Blueprint('p{i}', __name__)")
+        lines += [f"p{i}.register_blueprint(p{i - 1}, url_prefix='', name='n{j}')" for j in range(times)]
+    lines.append(f"Flask(__name__).register_blueprint(p{depth - 1}, url_prefix='/top')")
+    assert _route_names(tmp_path, {"app.py": "\n".join(lines)}) == [f"GET {served}"]
+
+
 def test_argparse_params_survive_handler_resolution(tmp_path):
     (tmp_path / "cli.py").write_text(textwrap.dedent("""
         import argparse
