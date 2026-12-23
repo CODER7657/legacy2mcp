@@ -41,6 +41,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   re-export selections after re-running `analyze`.
 
 ### Fixed
+- **`analyze` no longer reports SQL that writes through a `WITH` clause as
+  read-only** (#333): `WITH ... DELETE`/`INSERT`/`UPDATE`/`MERGE`, and a
+  PostgreSQL CTE that itself writes, are now database writes on the table they
+  change, so their tools start unselected. `WITH ... SELECT` is still a read, and
+  a `WITH` statement that can't be followed is reported as unclassified. This
+  covers every analyzer that uses the shared SQL classifier.
 - **A filterable column named `limit` is refused at startup** (#311): `limit` is
   also the row-limit argument of `select_<table>`, so the filter was ignored and
   the tool returned unfiltered rows. Listing it in a table's `filterable_columns`

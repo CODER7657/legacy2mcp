@@ -5,6 +5,7 @@ from __future__ import annotations
 import re
 
 from legacy2mcp.analysis.analyzers.base import FileResult
+from legacy2mcp.analysis.analyzers.common import sql_code, sql_statement_verb
 from legacy2mcp.analysis.model import EntryPoint, Function, Module, Param, SideEffect
 from legacy2mcp.analysis.walk import SourceFile
 
@@ -143,147 +144,6 @@ def _owner_at(node, ranges: list[tuple[int, int, str]]) -> str:
     return min(owners)[1] if owners else ""
 
 
-def _sql_code(sql: str) -> str:
-    """Remove SQL comments and quoted content while keeping token boundaries."""
-    clean = list(sql)
-    i = 0
-    size = len(sql)
-    while i < size:
-        if sql.startswith("--", i):
-            end = sql.find("\n", i + 2)
-            end = size if end < 0 else end
-            clean[i:end] = " " * (end - i)
-            i = end
-            continue
-        if sql.startswith("/*", i):
-            start = i
-            i += 2
-            depth = 1
-            while i < size and depth:
-                if sql.startswith("/*", i):
-                    depth += 1
-                    i += 2
-                elif sql.startswith("*/", i):
-                    depth -= 1
-                    i += 2
-                else:
-                    i += 1
-            clean[start:i] = " " * (i - start)
-            continue
-        if sql[i] == "'":
-            start = i
-            i += 1
-            while i < size:
-                if sql[i] == "'":
-                    if i + 1 < size and sql[i + 1] == "'":
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                if sql[i] == "\\" and i + 1 < size:
-                    i += 2
-                else:
-                    i += 1
-            clean[start:i] = " " * (i - start)
-            continue
-        if sql[i] == '"':
-            start = i
-            i += 1
-            while i < size:
-                if sql[i] == '"':
-                    if i + 1 < size and sql[i + 1] == '"':
-                        i += 2
-                        continue
-                    i += 1
-                    break
-                i += 1
-            clean[start:i] = "Q" + " " * (i - start - 1)
-            continue
-        if sql[i] == "$":
-            delimiter = re.match(r"\$[A-Za-z_0-9]*\$", sql[i:])
-            if delimiter:
-                marker = delimiter.group(0)
-                start = i
-                close = sql.find(marker, i + len(marker))
-                i = size if close < 0 else close + len(marker)
-                clean[start:i] = " " * (i - start)
-                continue
-        i += 1
-    return "".join(clean)
-
-
-def _sql_word(code: str, position: int) -> tuple[str, int]:
-    match = re.match(r"\s*([A-Z_][A-Z_0-9]*)\b", code[position:])
-    if not match:
-        return "", position
-    return match.group(1), position + match.end()
-
-
-def _sql_close_paren(code: str, position: int) -> int:
-    if position >= len(code) or code[position] != "(":
-        return -1
-    depth = 0
-    for index in range(position, len(code)):
-        if code[index] == "(":
-            depth += 1
-        elif code[index] == ")":
-            depth -= 1
-            if depth == 0:
-                return index
-    return -1
-
-
-def _sql_statement_verb(code: str, position: int = 0) -> str:
-    """Read a statement verb, walking WITH CTEs and their main statement."""
-    verb, end = _sql_word(code, position)
-    if verb != "WITH":
-        return verb
-
-    position = end
-    next_word, next_end = _sql_word(code, position)
-    if next_word == "RECURSIVE":
-        position = next_end
-
-    while True:
-        _cte_name, position = _sql_word(code, position)
-        if not _cte_name:
-            return ""
-        while position < len(code) and code[position].isspace():
-            position += 1
-        if position < len(code) and code[position] == "(":
-            close = _sql_close_paren(code, position)
-            if close < 0:
-                return ""
-            position = close + 1
-
-        keyword, position = _sql_word(code, position)
-        if keyword != "AS":
-            return ""
-        keyword, keyword_end = _sql_word(code, position)
-        if keyword == "NOT":
-            keyword, position = _sql_word(code, keyword_end)
-            if keyword != "MATERIALIZED":
-                return ""
-        elif keyword == "MATERIALIZED":
-            position = keyword_end
-
-        while position < len(code) and code[position].isspace():
-            position += 1
-        close = _sql_close_paren(code, position)
-        if close < 0:
-            return ""
-        cte_verb = _sql_statement_verb(code, position + 1)
-        if cte_verb in {"INSERT", "UPDATE", "DELETE"}:
-            return cte_verb
-        position = close + 1
-        while position < len(code) and code[position].isspace():
-            position += 1
-        if position < len(code) and code[position] == ",":
-            position += 1
-            continue
-        return _sql_statement_verb(code, position)
-
-
 def _sql_verb(node) -> str:
     """Classify SQL operations, including data-modifying PostgreSQL CTEs."""
     args = next((c for c in node.named_children if c.type == "arguments"), None)
@@ -294,8 +154,7 @@ def _sql_verb(node) -> str:
     )
     if sql is None:
         return ""
-    code = _sql_code(sql).upper()
-    return _sql_statement_verb(code)
+    return sql_statement_verb(sql_code(sql))[0]
 
 
 def _sql_effect(callee: str, node) -> SideEffect:
