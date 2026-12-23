@@ -13,10 +13,8 @@ from dataclasses import dataclass
 
 from legacy2mcp.analysis.analyzers.base import FileResult
 from legacy2mcp.analysis.analyzers.common import sql_effect
-from legacy2mcp.analysis.asp_detection import (
-    INCLUDE_RE as _INCLUDE_RE,
-    resolve_include as _resolve_include,
-)
+from legacy2mcp.analysis.asp_detection import INCLUDE_RE as _INCLUDE_RE
+from legacy2mcp.analysis.asp_detection import resolve_include as _resolve_include
 from legacy2mcp.analysis.model import Class, EntryPoint, Function, Module, Param, SideEffect
 from legacy2mcp.analysis.walk import SourceFile
 
