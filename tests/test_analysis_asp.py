@@ -5,7 +5,7 @@ from pathlib import Path
 from legacy2mcp.analysis.analyzers import asp, default_analyzers
 from legacy2mcp.analysis.pipeline import run_analysis
 from legacy2mcp.analysis.risk import rules
-from legacy2mcp.analysis.walk import LANGUAGE_BY_EXT, SourceFile
+from legacy2mcp.analysis.walk import LANGUAGE_BY_EXT, SourceFile, walk
 
 FIXTURES = Path(__file__).parent / "fixtures" / "analyze"
 
@@ -141,3 +141,62 @@ def test_intranet_fixture_flows_and_risk_reasons():
     assert cancel.authenticated is True
     assert any(s.kind == "call" and s.function == "includes/notify.inc::PurgeOrderAndNotify" for s in cancel.steps)
     assert any(r.level == rules.HIGH and r.where.startswith("includes/notify.inc:") for r in cancel.reasons)
+
+
+def test_non_asp_inc_files_are_not_counted_as_asp(tmp_path: Path):
+    (tmp_path / "config.inc").write_text(
+        "<?php\n$db = 'mysql';\nfunction connect_db() { return true; }\n?>\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "defs.inc").write_text(
+        "#include <stdio.h>\n#define MAX_ITEMS 10\n",
+        encoding="utf-8",
+    )
+
+    assert walk(tmp_path).files == []
+
+    analysis = run_analysis(tmp_path)
+    assert "asp" not in analysis.summary.languages
+    assert analysis.modules == []
+    assert analysis.summary.files == 0
+
+
+def test_asp_inc_kept_when_containing_markers_or_included_by_asp(tmp_path: Path):
+    (tmp_path / "shared").mkdir()
+    (tmp_path / "php").mkdir()
+    (tmp_path / "index.asp").write_text(
+        '<!-- #include file="shared/footer.inc" -->\n<% Response.Write "ok" %>\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "shared" / "footer.inc").write_text(
+        "<footer>Copyright</footer>\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "standalone.inc").write_text(
+        "<% Sub Ping()\nEnd Sub %>\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "wrapper.inc").write_text(
+        '<!-- #include file="sub.inc" -->\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "sub.inc").write_text(
+        "<div>plain</div>\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "php" / "legacy.inc").write_text(
+        "<?php echo 'ignored'; ?>\n",
+        encoding="utf-8",
+    )
+
+    analysis = run_analysis(tmp_path)
+    asp_paths = {m.path for m in analysis.modules if m.language == "asp"}
+    assert asp_paths == {
+        "index.asp",
+        "shared/footer.inc",
+        "standalone.inc",
+        "sub.inc",
+        "wrapper.inc",
+    }
+    assert "php/legacy.inc" not in {m.path for m in analysis.modules}
+    assert analysis.summary.languages["asp"].files == 5

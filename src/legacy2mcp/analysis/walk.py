@@ -12,9 +12,11 @@ and wasn't scanned.
 from __future__ import annotations
 
 import os
+from collections import deque
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from legacy2mcp.analysis.asp_detection import include_targets, is_asp_include_text
 from legacy2mcp.analysis.sql_detection import is_oracle_sql
 
 try:
@@ -157,6 +159,50 @@ def _load_spec(path: Path):
     return pathspec.GitIgnoreSpec.from_lines(lines)
 
 
+def _filter_asp_includes(
+    files: list[SourceFile],
+    inc_candidates: list[SourceFile],
+) -> tuple[list[SourceFile], int]:
+    """Return `.inc` files that look like ASP or are included from ASP files."""
+    kept: list[SourceFile] = []
+    pending: dict[str, list[tuple[SourceFile, str]]] = {}
+    queue: deque[tuple[str, str]] = deque()
+    unreadable = 0
+
+    for source in inc_candidates:
+        try:
+            text = source.path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            unreadable += 1
+            continue
+        if is_asp_include_text(text):
+            kept.append(source)
+            queue.append((source.rel, text))
+        else:
+            pending.setdefault(source.rel.lower(), []).append((source, text))
+
+    if not pending:
+        return kept, unreadable
+
+    for source in files:
+        if source.path.suffix.lower() != ".asp":
+            continue
+        try:
+            text = source.path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            continue
+        queue.append((source.rel, text))
+
+    while queue:
+        caller_rel, caller_text = queue.popleft()
+        for target_rel in include_targets(caller_text, caller_rel):
+            for inc_source, inc_text in pending.pop(target_rel.lower(), ()):
+                kept.append(inc_source)
+                queue.append((inc_source.rel, inc_text))
+
+    return kept, unreadable
+
+
 def walk(root: Path, exclude: list[str] | None = None, include_tests: bool = False) -> WalkResult:
     _require_pathspec()
     root = root.resolve()
@@ -201,6 +247,8 @@ def walk(root: Path, exclude: list[str] | None = None, include_tests: bool = Fal
         if is_dir and name in MIGRATION_DIRS:
             return "migrations"
         return None
+
+    inc_candidates: list[SourceFile] = []
 
     for dirpath, dirnames, filenames in os.walk(root):
         current = Path(dirpath)
@@ -256,7 +304,18 @@ def walk(root: Path, exclude: list[str] | None = None, include_tests: bool = Fal
                 if not is_oracle_sql(text):
                     continue
 
+            if full.suffix.lower() == ".inc":
+                inc_candidates.append(SourceFile(path=full, rel=rel, language=language))
+                continue
+
             result.files.append(SourceFile(path=full, rel=rel, language=language))
+
+    if inc_candidates:
+        kept_inc, unreadable_inc = _filter_asp_includes(result.files, inc_candidates)
+        result.files.extend(kept_inc)
+        if unreadable_inc:
+            prev_unreadable = result.excluded.get("unreadable", 0)
+            result.excluded["unreadable"] = prev_unreadable + unreadable_inc
 
     result.files.sort(key=lambda s: s.rel)
     result.ignore_files.sort()

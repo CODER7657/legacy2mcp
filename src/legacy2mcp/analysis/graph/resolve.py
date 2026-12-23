@@ -214,7 +214,6 @@ class Resolver:
         return self._in_module(mod, attr)
 
     def async_target(self, name: str, caller_module: Module | None = None) -> str | None:
-
         """`sync_inventory.delay` -> the `sync_inventory` function (enqueued, not called)."""
         for suffix in _ASYNC_SUFFIXES:
             if name.endswith(suffix):

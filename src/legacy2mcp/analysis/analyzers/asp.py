@@ -8,19 +8,17 @@ module a page uses. Nothing from the scanned repo is compiled, loaded, or run.
 
 from __future__ import annotations
 
-import posixpath
 import re
 from dataclasses import dataclass
 
 from legacy2mcp.analysis.analyzers.base import FileResult
 from legacy2mcp.analysis.analyzers.common import sql_effect
+from legacy2mcp.analysis.asp_detection import (
+    INCLUDE_RE as _INCLUDE_RE,
+    resolve_include as _resolve_include,
+)
 from legacy2mcp.analysis.model import Class, EntryPoint, Function, Module, Param, SideEffect
 from legacy2mcp.analysis.walk import SourceFile
-
-_INCLUDE_RE = re.compile(
-    r'<!--\s*#include\s+(file|virtual)\s*=\s*["\']([^"\']+)["\']\s*-->',
-    re.IGNORECASE,
-)
 
 _TOKEN_RE = re.compile(
     r"[ \t]+|"
@@ -115,19 +113,6 @@ class _Env:
 
 def available() -> bool:
     return True
-
-
-def _resolve_include(caller_rel: str, kind: str, target: str) -> str:
-    cleaned = target.replace("\\", "/").strip()
-    if kind.lower() == "virtual":
-        norm = posixpath.normpath(cleaned.lstrip("/"))
-    else:
-        base_dir = posixpath.dirname(caller_rel)
-        joined = posixpath.join(base_dir, cleaned) if base_dir else cleaned
-        norm = posixpath.normpath(joined)
-    while norm.startswith("./"):
-        norm = norm[2:]
-    return norm
 
 
 def _scan_asp_blocks(text: str) -> tuple[list[tuple[str, int, bool]], list[tuple[int, int]]]:
