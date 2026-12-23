@@ -2062,6 +2062,81 @@ def test_untracked_set_call_is_not_a_redis_write():
     assert func.side_effects == []
 
 
+def test_ses_sends_are_side_effects():
+    result = _analyze("app.py", """
+        import boto3
+
+        ses = boto3.client("ses")
+
+        def notify():
+            ses.send_email(Source="a@example.com")
+            ses.send_raw_email(RawMessage={})
+            ses.send_templated_email(Template="t")
+            ses.send_bulk_templated_email(Template="t")
+            boto3.client("sesv2").send_bulk_email(DefaultContent={})
+            ses.send_custom_verification_email(EmailAddress="a@example.com")
+            ses.get_send_quota()
+    """)
+    assert _effects(result, "notify") == [("email", "write")] * 6
+
+
+def test_postmark_sends_are_side_effects():
+    result = _analyze("app.py", """
+        import postmark
+        from postmarker.core import PostmarkClient
+
+        pm = PostmarkClient(server_token="t")
+
+        def notify():
+            pm.emails.send(To="a@example.com")
+            pm.emails.send_batch({})
+            pm.emails.send_with_template(TemplateId=1)
+            pm.emails.send_template_batch({})
+            pm.bounces.all()
+
+        async def notify_async():
+            async with postmark.ServerClient("t") as client:
+                await client.outbound.send({})
+                await client.outbound.send_batch([])
+                await client.outbound.list()
+    """)
+    assert _effects(result, "notify") == [("email", "write")] * 4
+    assert _effects(result, "notify_async") == [("email", "write")] * 2
+
+
+def test_mailgun_sends_are_side_effects():
+    result = _analyze("app.py", """
+        import mailgun
+        from mailgun.client import Client
+
+        client = Client(auth=("api", "key"))
+
+        def notify():
+            client.messages.create(data={}, domain="example.com")
+            mailgun.Client(auth=("api", "key")).messages.create(data={})
+            client.domains.get()
+
+        def notify_with():
+            with mailgun.Client(auth=("api", "key")) as mg:
+                mg.messages.create(data={}, domain="example.com")
+    """)
+    assert _effects(result, "notify") == [("email", "write")] * 2
+    assert _effects(result, "notify_with") == [("email", "write")]
+
+
+def test_messages_create_of_another_sdk_is_not_an_email():
+    result = _analyze("app.py", """
+        from anthropic import Anthropic
+
+        client = Anthropic()
+
+        def ask(other):
+            client.messages.create(model="m", messages=[])
+            other.messages.create(to="+100")
+    """)
+    assert _effects(result, "ask") == []
+
+
 def test_elasticsearch_operations_are_side_effects():
     result = _analyze("app.py", """
         from elasticsearch import Elasticsearch

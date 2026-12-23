@@ -27,8 +27,8 @@ shows where everything lives.
 7. ~~**More payment SDKs**: Adyen, Mollie, Paddle, Lemon Squeezy (Python and JS).
    *Files:* `_PAYMENT_LIBS` / `_PAYMENT_PACKAGES`.~~ Done (#316; Python
    `paddle` left out — the PyPI name is PaddlePaddle, not the billing SDK).
-8. **More email SDKs**: Postmark (Python), Mailgun's REST client, AWS SES via boto3
-   (`ses.send_email`).
+8. ~~**More email SDKs**: Postmark (Python), Mailgun's REST client, AWS SES via boto3
+   (`ses.send_email`).~~ Done (#329).
 9. ~~**Redis writes** (`redis.set`, `hset`, `lpush`, `publish`) as a `db` or
    `queue` side effect, with a risk rule.~~ Done (#305, Python analyzer).
 10. ~~**Elasticsearch / OpenSearch** `index`, `delete`, `search` calls as a `db`
