@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **More email SDKs in the Python analyzer** (#329): Amazon SES through boto3
+  (`send_raw_email`, `send_templated_email` and the bulk sends, besides
+  `send_email`), Postmark (`postmarker` and `postmark-python`) and Mailgun
+  `messages.create` are email side effects. A Mailgun or Postmark call is tagged
+  only when its client is constructed in the same file, because other SDKs also
+  have `messages.create`. Clients bound by `with Client() as client:` are now
+  recognised, for Redis and Elasticsearch too.
+
 ### Fixed
 - **A filterable column named `limit` is refused at startup** (#311): `limit` is
   also the row-limit argument of `select_<table>`, so the filter was ignored and

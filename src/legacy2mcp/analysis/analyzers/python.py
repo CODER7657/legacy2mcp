@@ -44,7 +44,32 @@ _PAYMENT_LIBS = (
 )
 _PAYMENT_READ_VERBS = {"retrieve", "list", "search", "find", "get"}
 _EMAIL_LIBS = ("smtplib.", "django.core.mail.", "sendgrid.", "flask_mail.", "yagmail.")
-_EMAIL_CALLS = {"send_mail", "sendmail", "send_email", "send_mass_mail", "send_templated_mail"}
+_EMAIL_CALLS = {
+    "send_mail", "sendmail", "send_email", "send_mass_mail", "send_templated_mail",
+    # Amazon SES and SESv2 through boto3, besides send_email
+    "send_raw_email", "send_templated_email", "send_bulk_templated_email", "send_bulk_email",
+    "send_custom_verification_email",
+}
+# Mailgun and Postmark clients. `messages.create` is also how the Twilio and
+# Anthropic SDKs spell a call, so a call is only tagged when the client type is
+# visible locally: a constructor chain, or a variable bound to one of these
+# constructors in the same file.
+_EMAIL_CLIENTS = {
+    "mailgun.Client",
+    "mailgun.AsyncClient",
+    "mailgun.client.Client",
+    "mailgun.client.AsyncClient",
+    "postmark.ServerClient",
+    "postmark.sync.ServerClient",
+    "postmarker.core.PostmarkClient",
+    "postmarker.core.AsyncPostmarkClient",
+}
+_EMAIL_CLIENT_SENDS = {
+    "messages.create",
+    "emails.send", "emails.send_batch", "emails.send_with_template", "emails.send_template_batch",
+    "outbound.send", "outbound.send_batch", "outbound.send_bulk", "outbound.send_with_template",
+    "outbound.send_batch_with_template",
+}
 _QUEUE_CALLS = {"delay", "apply_async", "send_task", "basic_publish", "enqueue", "enqueue_call", "enqueue_in"}
 _AUTH_WRITE = {
     "set_password", "login_user", "logout_user", "create_access_token", "create_refresh_token",
@@ -455,6 +480,7 @@ def classify_call(
     imports: _Imports,
     redis_vars: frozenset[str] = frozenset(),
     es_vars: frozenset[str] = frozenset(),
+    email_vars: frozenset[str] = frozenset(),
 ) -> SideEffect | None:
     """Tag one call site with a side-effect kind, or None if it has none we can see."""
     qualified = imports.qualify(name)
@@ -471,6 +497,10 @@ def classify_call(
         return effect("payment", "read" if last in _PAYMENT_READ_VERBS else "write", segs[0])
 
     if qualified.startswith(_EMAIL_LIBS) or last in _EMAIL_CALLS or (last == "send" and "mail" in receiver.lower()):
+        return effect("email", "write")
+    if ".".join(segs[-2:]) in _EMAIL_CLIENT_SENDS and (
+        segs[0] in email_vars or ".".join(segs[:-2]) in _EMAIL_CLIENTS
+    ):
         return effect("email", "write")
 
     if last in _QUEUE_CALLS or (last == "send_message" and re.search(r"sqs|queue", receiver, re.I)):
@@ -551,10 +581,12 @@ class _FunctionVisitor(ast.NodeVisitor):
         imports: _Imports,
         redis_vars: frozenset[str] = frozenset(),
         es_vars: frozenset[str] = frozenset(),
+        email_vars: frozenset[str] = frozenset(),
     ):
         self.imports = imports
         self.redis_vars = redis_vars
         self.es_vars = es_vars
+        self.email_vars = email_vars
         self.calls: set[str] = set()
         self.effects: list[SideEffect] = []
         self.request_methods: set[str] = set()
@@ -575,7 +607,9 @@ class _FunctionVisitor(ast.NodeVisitor):
             # (`.first()` on `session.execute(...)`) matches nothing.
             effect = None
             if id(node) not in self._chained:
-                effect = classify_call(node, name, self.imports, self.redis_vars, self.es_vars)
+                effect = classify_call(
+                    node, name, self.imports, self.redis_vars, self.es_vars, self.email_vars
+                )
                 if effect:
                     self.effects.append(effect)
             suppress_inner = effect is not None or id(node) in self._chained
@@ -759,9 +793,10 @@ class PythonAnalyzer:
         result.mounts.extend(self._include_router_mounts(tree, source.rel, imports, prefixes))
         redis_vars = self._client_vars(tree, imports, _REDIS_CLIENTS)
         es_vars = self._client_vars(tree, imports, _ES_CLIENTS)
+        email_vars = self._client_vars(tree, imports, _EMAIL_CLIENTS)
 
         def add_function(node: ast.FunctionDef | ast.AsyncFunctionDef, qualname: str) -> None:
-            visitor = _FunctionVisitor(imports, redis_vars, es_vars)
+            visitor = _FunctionVisitor(imports, redis_vars, es_vars, email_vars)
             for stmt in node.body:
                 visitor.visit(stmt)
             http_methods = set(visitor.request_methods)
@@ -1016,15 +1051,20 @@ class PythonAnalyzer:
 
     @staticmethod
     def _client_vars(tree: ast.Module, imports: _Imports, client_ctors: set[str]) -> frozenset[str]:
-        """Names assigned from one of `client_ctors` constructors anywhere in the
-        file: `cache = redis.Redis()` at module level, or inside a function."""
+        """Names bound to one of `client_ctors` constructors anywhere in the file:
+        `cache = redis.Redis()` at module level or inside a function, or
+        `with Client() as client:`."""
         found: set[str] = set()
         for node in ast.walk(tree):
-            if isinstance(node, ast.Assign) and isinstance(node.value, ast.Call) and len(node.targets) == 1:
-                target = node.targets[0]
-                ctor = imports.qualify(dotted(node.value.func) or "")
-                if isinstance(target, ast.Name) and ctor in client_ctors:
-                    found.add(target.id)
+            if isinstance(node, ast.Assign) and len(node.targets) == 1:
+                target, value = node.targets[0], node.value
+            elif isinstance(node, ast.withitem):
+                target, value = node.optional_vars, node.context_expr
+            else:
+                continue
+            if (isinstance(target, ast.Name) and isinstance(value, ast.Call)
+                    and imports.qualify(dotted(value.func) or "") in client_ctors):
+                found.add(target.id)
         return frozenset(found)
 
     @staticmethod
