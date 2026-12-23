@@ -71,6 +71,8 @@ dev = [
     "grpcio>=1.86.1,<2",
     "grpcio-reflection>=1.86.1,<2",
     "protobuf>=7.35.1,<8",
+    # The OPC UA adapter's tests read from asyncua's own in-process server.
+    "asyncua>=1.1,<2",
 ]
 # `legacy2mcp analyze` (whole-codebase analysis). Kept out of the core install
 # so the SOAP/DB/REST server path stays as light as it is today. Python is
@@ -125,6 +127,8 @@ kafka = ["confluent-kafka>=2.3,<3"]
 redis = ["redis>=5.0,<9"]
 # MQTT adapter client, imported lazily when an MQTT tool is called.
 mqtt = ["paho-mqtt>=2.1,<3"]
+# OPC UA adapter client, imported lazily when an OPC UA tool is called.
+opcua = ["asyncua>=1.1,<2"]
 # HL7 v2 adapter parser, imported lazily when an HL7 tool is called. MLLP
 # itself is plain sockets.
 hl7 = ["hl7>=0.4.5,<1"]

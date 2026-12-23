@@ -123,6 +123,18 @@ export PLANT_MQTT_URL=mqtt://user:***@localhost:1883
 legacy2mcp inspect --config examples/mqtt/config.template.yaml
 ```
 
+## Industrial data (OPC UA)
+
+| File | What it shows |
+|------|---------------|
+| [`opcua/config.template.yaml`](opcua/config.template.yaml) | **Production-shaped template**: allowlisted OPC UA nodes, one read-only tool each with unit and optional scaling, a secured endpoint left commented out, and audit logging |
+
+```bash
+pip install "legacy2mcp[opcua]"
+export PLANT_OPCUA_URL=opc.tcp://plc.internal:4840
+legacy2mcp inspect --config examples/opcua/config.template.yaml
+```
+
 ## Healthcare messages (HL7 v2)
 
 | File | What it shows |
