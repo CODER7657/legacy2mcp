@@ -407,6 +407,47 @@
   // ------------------------------------------------------------- flows
   const riskFilter = new Set(RISK_ORDER);
   let query = "";
+  function flowMarkdown(flow) {
+    const risk = (RISK[flow.risk] || RISK.info).label;
+    const lines = [
+      `## ${flow.name}`, "",
+      `- Route: \`${flow.entry_name}\``,
+      `- Framework: ${flow.framework}`,
+      `- Handler: \`${flow.handler}\``,
+      `- Risk: ${risk}`,
+    ];
+    if (flow.description) lines.push(`- ${flow.description}`);
+    if (flow.steps.length) {
+      lines.push("", "### Steps", "");
+      flow.steps.forEach((s, i) => lines.push(`${i + 1}. ${s.label}`));
+    }
+    if (flow.reasons.length) {
+      lines.push("", "### Risk reasons", "");
+      flow.reasons.forEach((r) => lines.push(`- ${(RISK[r.level] || RISK.info).label}: ${r.text}${r.where ? ` (${r.where})` : ""}`));
+    }
+    return lines.join("\n");
+  }
+  async function copyMarkdown(flow, button) {
+    const text = flowMarkdown(flow);
+    try {
+      await navigator.clipboard.writeText(text);
+    } catch {
+      // Non-secure context or clipboard blocked: fall back to a hidden textarea.
+      const ta = document.createElement("textarea");
+      ta.value = text;
+      ta.style.position = "fixed";
+      ta.style.opacity = "0";
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand("copy");
+      ta.remove();
+    }
+    if (button) {
+      const label = button.textContent;
+      button.textContent = "Copied ✓";
+      setTimeout(() => { button.textContent = label; }, 1500);
+    }
+  }
   function flowCard(flow) {
     const auth = flow.authenticated === true ? h("span", { class: "tag", title: "Authentication middleware or check detected" }, "🔒 auth")
       : flow.authenticated === false ? h("span", { class: "tag", title: "No authentication detected" }, "no auth seen") : null;
@@ -435,7 +476,10 @@
           h("h3", {}, "Why this risk level"), reasons,
           h("h3", {}, "Data touched"), resList,
           flow.middleware.length ? [h("h3", { style: "margin-top:12px" }, "Middleware / decorators"), h("p", {}, flow.middleware.map((m, i) => [i ? ", " : "", h("code", {}, m)]))] : null,
-          h("p", { style: "margin-top:12px" }, h("button", { class: "btn no-print", type: "button", onclick: () => showFlowGraph(flow.id) }, "Show graph")))));
+          h("p", { style: "margin-top:12px" },
+            h("button", { class: "btn no-print", type: "button", onclick: () => showFlowGraph(flow.id) }, "Show graph"),
+            " ",
+            h("button", { class: "btn no-print copy-md", type: "button", title: "Copy this flow's steps and risk reasons as Markdown", onclick: (e) => copyMarkdown(flow, e.currentTarget) }, "Copy as Markdown")))));
     card._search = [flow.name, flow.entry_name, flow.handler, flow.framework, flow.description, ...flow.steps.map((s) => s.label)].join(" ").toLowerCase();
     return card;
   }

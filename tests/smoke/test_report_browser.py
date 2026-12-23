@@ -40,8 +40,33 @@ def test_report_loads_cleanly(project, tmp_path):
         visible = page.locator("#flows .flow:not(.hidden)")
         if visible.count():
             visible.first.locator("summary").click()
-            visible.first.locator("button.btn").click()
+            visible.first.locator("button.btn").first.click()
         page.wait_for_timeout(300)
         browser.close()
     assert [m for m in messages if m.startswith(("error", "warning", "pageerror"))] == []
     assert [u for u in requests if not u.startswith(("file:", "data:", "blob:"))] == []
+
+
+def test_copy_as_markdown(tmp_path):
+    path = write_report(run_analysis(FIXTURES / "flask_shop"), tmp_path / "report.html")
+    with playwright.sync_playwright() as p:
+        try:
+            browser = p.chromium.launch()
+        except Exception:
+            browser = p.chromium.launch(channel="chrome")
+        context = browser.new_context()
+        context.grant_permissions(["clipboard-read", "clipboard-write"])
+        page = context.new_page()
+        page.goto(path.as_uri())
+        page.wait_for_function("window.__legacy2mcpReady === true", timeout=10000)
+        visible = page.locator("#flows .flow:not(.hidden)")
+        assert visible.count() > 0
+        visible.first.locator("summary").click()
+        page.wait_for_timeout(200)
+        visible.first.locator("button.copy-md").click()
+        page.wait_for_timeout(200)
+        copied = page.evaluate("navigator.clipboard.readText()")
+        context.close()
+        browser.close()
+    assert copied.startswith("## ")
+    assert "Steps" in copied

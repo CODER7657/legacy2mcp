@@ -40,8 +40,8 @@ shows where everything lives.
 
 12. **Keyboard navigation for the flow list.** `j`/`k` to move, `Enter` to expand.
     *File:* `report/assets/report.js`.
-13. **"Copy as Markdown"** button on a flow card (steps + risk reasons) for
-    pasting into tickets.
+13. ~~**"Copy as Markdown"** button on a flow card (steps + risk reasons) for
+    pasting into tickets.~~ Done (#335).
 14. **Table view for the codebase map** (an accessible alternative to the graph:
     module, lines, functions, side effects), toggled next to the graph.
 
