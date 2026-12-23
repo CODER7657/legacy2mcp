@@ -33,11 +33,37 @@ class NestJSGlobalPrefix:
     excluded_routes: list[tuple[str, str | None]] = field(default_factory=list)
     valid: bool = True
 
+
+@dataclass
+class CliGroups:
+    """The click/typer groups a Python file defines and attaches, joined across
+    files by the pipeline."""
+
+    # variable -> (parent variable or None for a program's top group, its own
+    # name or None when unknown); None when the variable may hold another group
+    groups: dict[str, tuple[str | None, str | None] | None] = field(default_factory=dict)
+    # (variable, parent variable, name) of each group declared under a parent, also when
+    # `groups` has None for it: it may still replace another group of that name
+    declared: list[tuple[str, str, str]] = field(default_factory=list)
+    # `parent.add_command(child, "name")` / `add_typer`: (child, parent, name). The name is
+    # None when none is given, so the child keeps its own; the parent is None when the call can't be read
+    attached: list[tuple[str, str | None, str | None]] = field(default_factory=list)
+    # qualified names of imports passed on as a value (in a list, to a helper, under
+    # another name), so a group among them may be attached in a way not read here
+    unread: set[str] = field(default_factory=set)
+    # module-level imports: local name -> qualified target, and star-imported modules
+    imports: dict[str, str] = field(default_factory=dict)
+    stars: list[str] = field(default_factory=list)
+    # (entry point, group variable, command name) of each decorated command
+    commands: list[tuple[EntryPoint, str, str]] = field(default_factory=list)
+
+
 @dataclass
 class FileResult:
     module: Module
     entry_points: list[EntryPoint] = field(default_factory=list)
     mounts: list[Mount] = field(default_factory=list)
+    cli: CliGroups = field(default_factory=CliGroups)
     frameworks: set[str] = field(default_factory=set)
     nestjs_global_prefixes: list[NestJSGlobalPrefix] = field(default_factory=list)
     # CFML: an Application.cfc whose per-request prelude checks the caller

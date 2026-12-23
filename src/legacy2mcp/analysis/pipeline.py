@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import re
+from collections.abc import Callable
 from dataclasses import replace
 from datetime import datetime, timezone
 from pathlib import Path
@@ -66,6 +67,7 @@ def run_analysis(
     ]
     modules = [r.module for r in results]
     mounts = [m for r in results for m in r.mounts]
+    _apply_cli_groups(results)
     entry_points = [e for r in results for e in r.entry_points]
     entry_points = _apply_mounts(entry_points, mounts, modules)
     entry_points = _apply_nestjs_global_prefixes(
@@ -146,6 +148,176 @@ def _version() -> str:
         return importlib.metadata.version("legacy2mcp")
     except importlib.metadata.PackageNotFoundError:  # pragma: no cover
         return "unknown"
+
+
+_DEMO_DIRS = {"demo", "demos", "doc", "docs", "docs_src", "example", "examples", "sample", "samples"}
+
+
+def _apply_cli_groups(results: list[FileResult]) -> None:
+    """Name click/typer commands with the group path `add_command` and other files
+    give them: `cli.add_command(apps, "x")` in main.py makes the commands on `apps`
+    `cli x ...`, whatever apps.py calls the group. When a group is attached in two
+    places, or another file uses it in a way that isn't followed, its commands and
+    those of the groups below it keep the names their own file gave. Not noticed: a
+    group its own file hands out (`def get(): return apps`), and a loop over modules
+    that only import their group."""
+    files = {r.module.path: r for r in results if r.module.language == "python"}
+    if not any(r.cli.commands for r in files.values()):
+        return
+    modules = {path.removesuffix(".py").removesuffix("/__init__"): path for path in files}
+    src_dirs = {path[: path.rindex("src/") + 4] for path in files if "/src/" in f"/{path}"}
+
+    def module_file(importer: str, module: str) -> str | None:
+        """The file `importer` gets for `import module`: from the closest folder above it that
+        isn't a package, as Python finds a script's neighbours, else from the only `src/` that has it."""
+        name = module.replace(".", "/")
+        folders = [importer[: i + 1] for i, char in enumerate(importer) if char == "/"][::-1] + [""]
+        near = [folder for folder in folders if folder + name in modules]
+        found = [folder for folder in near if f"{folder}__init__.py" not in files] or near
+        if not found and len(found := [folder for folder in src_dirs if folder + name in modules]) != 1:
+            return None
+        return modules[found[0] + name]
+
+    def locate(file: str, ref: str | None) -> tuple[str, str] | None:
+        """(file, variable) of the group `ref` names in `file`, through imports and re-exports."""
+        seen = set()
+        while ref and (file, ref) not in seen:
+            seen.add((file, ref))
+            if ref in files[file].cli.groups:
+                return (file, ref) if files[file].cli.groups[ref] else None
+            head, _, rest = ref.partition(".")
+            target = files[file].cli.imports.get(head, "")
+            module, _, ref = (f"{target}.{rest}" if rest else target).rpartition(".")
+            if not module or (found := module_file(file, module)) is None:
+                return None
+            file = found
+        return None
+
+    # files a group can be reached from by following imports; the rest needn't be searched
+    importers: dict[str, set[str]] = {}
+    for file, r in files.items():
+        for target in {*r.cli.imports.values(), *(f"{star}.*" for star in r.cli.stars)}:
+            for module in (target, target.rpartition(".")[0]):
+                if module and (found := module_file(file, module)):
+                    importers.setdefault(found, set()).add(file)
+    todo = [file for file, r in files.items() if r.cli.groups]
+    reach = set(todo)
+    while todo:
+        new = importers.get(todo.pop(), set()) - reach
+        reach |= new
+        todo.extend(new)
+    by_name: dict[str, list[str]] = {}  # last part of a module's path -> such modules
+    for module, file in modules.items():
+        if file in reach:
+            by_name.setdefault(module.rpartition("/")[2], []).append(module)
+
+    def maybe(file: str, ref: str, seen: set[tuple[str, str]], whole: list[str]) -> set[tuple[str, str]]:
+        """Every group `ref` could name in `file`, also through a star import."""
+        if file not in reach or (file, ref) in seen:
+            return set()
+        seen.add((file, ref))
+        if ref in files[file].cli.groups:
+            return {(file, ref)}
+        head, _, rest = ref.partition(".")
+        if target := files[file].cli.imports.get(head):
+            return maybe_imported(file, f"{target}.{rest}" if rest else target, seen, whole)
+        return {group for star in files[file].cli.stars for group in maybe_imported(file, f"{star}.{ref}", seen, whole)}
+
+    def maybe_imported(file: str, target: str, seen: set[tuple[str, str]], whole: list[str]) -> set[tuple[str, str]]:
+        """Like `maybe` for a qualified name; one we can't find is any file whose path ends
+        like it. If the name is a module instead, that is added to `whole`."""
+        module, _, ref = target.rpartition(".")
+        if found := module_file(file, module) if module else None:
+            groups = maybe(found, ref, seen, whole)
+        else:
+            path = module.replace(".", "/")
+            groups = {group for other in by_name.get(path.rpartition("/")[2], ()) if f"/{other}".endswith(f"/{path}")
+                      for group in maybe(modules[other], ref, seen, whole)}
+        if not groups and (found := module_file(file, target)):
+            whole.append(found)
+        return groups
+
+    def all_groups(lookup: Callable[..., set[tuple[str, str]]], file: str, name: str) -> set[tuple[str, str]]:
+        """Every group a name could stand for, looked up with one of the two above. A module
+        stands for all its groups, and a package also for those it imports."""
+        seen: set[tuple[str, str]] = set()
+        whole: list[str] = []
+        done: set[str] = set()
+        groups = lookup(file, name, seen, whole)
+        while whole:
+            if (found := whole.pop()) in done:
+                continue
+            done.add(found)
+            cli = files[found].cli
+            for ref in (*cli.groups, *(cli.imports if found.endswith("__init__.py") else ())):
+                groups |= maybe(found, ref, seen, whole)
+            for star in cli.stars:
+                groups |= maybe_imported(found, star, seen, whole)
+        return groups
+
+    def is_demo(file: str, group: tuple[str, str]) -> bool:
+        """An example that mounts the program doesn't rename it. `docs` inside a package is no example."""
+        folders = file.split("/")[:-1]
+        return any(folder in _DEMO_DIRS and folder not in group[0].split("/")
+                   and not all(f"{'/'.join(folders[:end])}/__init__.py" in files for end in (i, i + 1))
+                   for i, folder in enumerate(folders))
+
+    # group -> (parent, name) of each place that attaches it, or None for one that can't be followed
+    attached: dict[tuple[str, str], set[tuple[tuple[str, str], str] | None]] = {}
+    # (parent, name) -> its children: click keeps only the last of two with one name
+    children: dict[tuple[tuple[str, str] | None, str | None], set[object]] = {}
+    unread: dict[tuple[str, str], set[tuple[str, str]]] = {}  # (folder, target) -> its groups
+    for file, r in files.items():
+        for child, parent, name in r.cli.attached:
+            if (group := locate(file, child)) is None:
+                for group in all_groups(maybe, file, child):
+                    if not is_demo(file, group):
+                        attached.setdefault(group, set()).add(None)
+                continue
+            if is_demo(file, group):
+                continue
+            declared, own_name = files[group[0]].cli.groups[group[1]]
+            name = name or own_name
+            up = locate(file, parent)
+            if file == group[0] and declared and (parent, name) != (declared, own_name):
+                up = None  # an alias next to its own `@cli.group("apps")`
+            attached.setdefault(group, set()).add((up, name) if up and name else None)
+            children.setdefault((up, name), set()).add(group)
+        for target in r.cli.unread:
+            key = (file.rpartition("/")[0], target)
+            if key not in unread:
+                unread[key] = all_groups(maybe_imported, file, target)
+            for group in unread[key]:
+                if not is_demo(file, group):
+                    attached.setdefault(group, set()).add(None)
+        for var, parent, name in r.cli.declared:
+            children.setdefault((locate(file, parent), name), set()).add((file, var))
+        for ep, parent, name in r.cli.commands:
+            children.setdefault((locate(file, parent), name), set()).add(ep.handler)
+
+    def path_of(group: tuple[str, str] | None) -> list[str] | None:
+        path: list[str] = []
+        seen = set()
+        while group is not None and group not in seen:
+            seen.add(group)
+            parent, name = files[group[0]].cli.groups[group[1]]
+            if group in attached:
+                place = next(iter(attached[group]))
+                if place is None or len(attached[group]) > 1 or len(children[place]) > 1:
+                    return None
+                group, name = place
+            elif parent is None:
+                return path
+            else:
+                group = locate(group[0], parent)
+            path.insert(0, name)
+        return None
+
+    for file, r in files.items():
+        for ep, group, command in r.cli.commands:
+            path = path_of(locate(file, group))
+            if path is not None:
+                ep.name = " ".join(["cli", *path, command])
 
 
 def _apply_mounts(entry_points: list[EntryPoint], mounts: list[Mount], modules: list[Module]) -> list[EntryPoint]:
