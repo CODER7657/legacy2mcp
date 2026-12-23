@@ -73,6 +73,8 @@ dev = [
     "protobuf>=7.35.1,<8",
     # The OPC UA adapter's tests read from asyncua's own in-process server.
     "asyncua>=1.1,<2",
+    # The ISO 8583 adapter tests decode offline synthetic captures with pyiso8583.
+    "pyiso8583>=4.0,<5",
 ]
 # `legacy2mcp analyze` (whole-codebase analysis). Kept out of the core install
 # so the SOAP/DB/REST server path stays as light as it is today. Python is
@@ -129,6 +131,8 @@ redis = ["redis>=5.0,<9"]
 mqtt = ["paho-mqtt>=2.1,<3"]
 # OPC UA adapter client, imported lazily when an OPC UA tool is called.
 opcua = ["asyncua>=1.1,<2"]
+# ISO 8583 read-only decoder client, imported lazily when decode_message runs.
+iso8583 = ["pyiso8583>=4.0,<5"]
 # HL7 v2 adapter parser, imported lazily when an HL7 tool is called. MLLP
 # itself is plain sockets.
 hl7 = ["hl7>=0.4.5,<1"]

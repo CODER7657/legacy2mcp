@@ -1682,6 +1682,95 @@ class EdiAdapterSettings(BaseModel):
         return self
 
 
+ISO8583_DEFAULT_SENSITIVE_FIELDS = frozenset({"2", "35", "36", "45", "52", "55"})
+_ISO8583_SPEC_NAME_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]*$")
+_ISO8583_FIELD_ID_RE = re.compile(r"^[1-9][0-9]{0,2}$")
+
+
+class Iso8583SpecSettings(BaseModel):
+    """One allowlisted local ISO 8583 spec file.
+
+    The spec name is what the model supplies in the ``decode_message`` tool;
+    the path never comes from a tool call. The file itself carries the
+    pyiso8583 field table plus optional length-prefix and sensitive-field
+    metadata, and is read and validated when the adapter is built.
+    """
+
+    model_config = {"extra": "forbid"}
+
+    name: str = Field(min_length=1)
+    path: str = Field(min_length=1)
+    description: str = ""
+
+    @field_validator("name")
+    @classmethod
+    def _valid_name(cls, value: str) -> str:
+        stripped = value.strip()
+        if not _ISO8583_SPEC_NAME_RE.fullmatch(stripped):
+            raise ValueError(
+                "spec name must start with a letter or digit and use only "
+                "letters, digits, '_', '.' and '-'"
+            )
+        return stripped
+
+    @field_validator("path")
+    @classmethod
+    def _local_path(cls, value: str) -> str:
+        stripped = value.strip()
+        if not stripped or "://" in stripped:
+            raise ValueError("spec path must be a local file path, not a URL")
+        if "\x00" in stripped:
+            raise ValueError("spec path must not contain a NUL character")
+        try:
+            Path(stripped).expanduser()
+        except RuntimeError as exc:
+            raise ValueError("spec path home directory could not be resolved") from exc
+        return stripped
+
+
+class Iso8583AdapterSettings(BaseModel):
+    """Configuration for the read-only ISO 8583 capture decoder."""
+
+    model_config = {"extra": "forbid"}
+
+    # Kept for the adapter convention; no write tools are implemented.
+    allow_write_operations: bool = False
+    timeout_seconds: float = Field(default=5.0, gt=0)
+    # Bound the raw message bytes accepted from a caller.
+    max_message_bytes: int = Field(default=4096, ge=1, le=1_048_576)
+    # Bound spec files read from disk.
+    max_spec_bytes: int = Field(default=1_048_576, ge=1, le=16_777_216)
+    # Extra field numbers to mask; only extends the built-in + spec lists.
+    sensitive_fields: list[str] = Field(default_factory=list)
+    specs: list[Iso8583SpecSettings] = Field(min_length=1)
+
+    @field_validator("sensitive_fields", mode="before")
+    @classmethod
+    def _normalize_sensitive_fields(cls, values: Any) -> list[str]:
+        if values is None:
+            return []
+        if not isinstance(values, (list, tuple, set)):
+            raise ValueError("sensitive_fields must be a list of ISO 8583 field numbers")
+        normalized: list[str] = []
+        for value in values:
+            field = str(value).strip()
+            if not _ISO8583_FIELD_ID_RE.fullmatch(field):
+                raise ValueError(
+                    f"sensitive_fields entry '{value}' must be an ISO 8583 field number"
+                )
+            normalized.append(field)
+        return list(dict.fromkeys(normalized))
+
+    @model_validator(mode="after")
+    def _distinct_specs(self) -> Iso8583AdapterSettings:
+        seen: set[str] = set()
+        for spec in self.specs:
+            if spec.name in seen:
+                raise ValueError(f"specs: duplicate spec name '{spec.name}'.")
+            seen.add(spec.name)
+        return self
+
+
 # Characters that would change the shape of an HL7 v2 message if they appeared in
 # a value spliced into one: the field, component, repetition, escape and
 # sub-component separators, every control character (segment terminator, MLLP
@@ -2192,6 +2281,7 @@ class AdapterConfig(BaseModel):
         "hl7",
         "grpc",
         "opcua",
+        "iso8583",
     ]
     enabled: bool = True
     config: dict[str, Any] = Field(default_factory=dict)
@@ -2276,6 +2366,10 @@ class AdapterConfig(BaseModel):
         if self.type != "opcua":
             raise ValueError(f"Adapter '{self.id}' is type '{self.type}', not 'opcua'.")
         return OpcUaAdapterSettings.model_validate(self.config)
+    def iso8583_settings(self) -> Iso8583AdapterSettings:
+        if self.type != "iso8583":
+            raise ValueError(f"Adapter '{self.id}' is type '{self.type}', not 'iso8583'.")
+        return Iso8583AdapterSettings.model_validate(self.config)
 
 
 class AuditConfig(BaseModel):
@@ -2471,6 +2565,31 @@ def load_config(path: str) -> Legacy2McpConfig:
                     and not Path(d_val).is_absolute()
                 ):
                     adapter.config["descriptor_set"] = str((config_dir / d_val).resolve())
+            if adapter.type == "iso8583":
+                specs = adapter.config.get("specs")
+                if isinstance(specs, list):
+                    for spec in specs:
+                        if not isinstance(spec, dict):
+                            continue
+                        p_val = spec.get("path")
+                        if not isinstance(p_val, str) or not p_val:
+                            continue
+                        stripped = p_val.strip()
+                        # Leave URLs and NULs for Iso8583SpecSettings to reject
+                        # with its own message; expand ~ like the adapter does.
+                        if not stripped or "://" in stripped or "\x00" in stripped:
+                            continue
+                        try:
+                            expanded = Path(stripped).expanduser()
+                        except RuntimeError as exc:
+                            raise ConfigError(
+                                f"config file '{path}' is invalid: adapter '{adapter.id}': "
+                                "spec path home directory could not be resolved."
+                            ) from exc
+                        if not expanded.is_absolute():
+                            spec["path"] = str((config_dir / expanded).resolve())
+                        else:
+                            spec["path"] = str(expanded)
         return cfg
     except ValidationError as exc:
         problems = "; ".join(

@@ -484,6 +484,35 @@ what comes back. Everything it handles is protected health information (PHI).
    `[A-Za-z0-9 -]+` when the endpoint expects plain ASCII. An encrypted client
    key is not supported.
 
+## ISO 8583 adapter
+
+The `iso8583` adapter decodes captured card-payment messages; it has no
+network client and no send tool.
+
+1. **Local specs only.** `specs` is an explicit allowlist of named local JSON
+   files. The model can select one of those names, never a path or URL. Files
+   are size-bounded and validated when the adapter is built.
+2. **Read-only by construction.** `decode_message` is the only tool; no write
+   operation exists even if `allow_write_operations` is set.
+3. **Sensitive data is masked before output.** PAN (`2`), track data
+   (`35`/`36`/`45`), PIN block (`52`) and EMV data (`55`) are masked by
+   default. The spec file can add sensitive fields and config can add more,
+   but config cannot remove the built-in or spec-file entries. PAN and track
+   values keep only the last four characters; the other sensitive fields are
+   fully masked.
+4. **Raw captures stay out of audit logs.** `decode_message` declares
+   `audit_log_arguments: ["spec"]`, so the server records the allowlisted spec
+   name and redacts other argument values. Schema validation failures for a
+   redacting tool log only that validation failed, and unexpected errors log
+   only the exception type. Decoder errors report only the field, position and
+   safe error message.
+5. **Bounded input and optional framing.** Input is limited by
+   `max_message_bytes` and must be an even-length hexadecimal string. A spec
+   can declare a `2byte_binary` or `4digit_ascii` length prefix; a prefix
+   that disagrees with the body is rejected.
+6. **Optional dependency.** `pyiso8583` is imported lazily and installed only
+   with the `iso8583` extra (`pip install "legacy2mcp[iso8583]"`).
+
 ## GraphQL adapter
 
 1. **The LLM never sends query text.** Each operation under `operations:`

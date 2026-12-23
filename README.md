@@ -273,7 +273,9 @@ See the [security model](docs/security.md).
 > [Configuration](docs/configuration.md#query-an-hl7-v2-mllp-endpoint). A
 > read-only [SAP RFC / BAPI adapter](docs/configuration.md#sap-rfc--bapi)
 > exposes explicitly allowlisted functions when you provide the NW RFC SDK
-> and a compatible `pyrfc` module.
+> and a compatible `pyrfc` module. Captured ISO 8583 messages can be decoded
+> read-only against allowlisted local specs with sensitive fields masked: see
+> [Configuration](docs/configuration.md#decode-captured-iso-8583-messages).
 
 ## Documentation
 

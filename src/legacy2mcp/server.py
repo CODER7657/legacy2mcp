@@ -31,6 +31,7 @@ from legacy2mcp.adapters.elasticsearch_adapter import ElasticsearchAdapter
 from legacy2mcp.adapters.graphql_adapter import GraphQLAdapter
 from legacy2mcp.adapters.grpc_adapter import GrpcAdapter
 from legacy2mcp.adapters.hl7_adapter import Hl7Adapter
+from legacy2mcp.adapters.iso8583_adapter import Iso8583Adapter
 from legacy2mcp.adapters.jms_adapter import JmsAdapter
 from legacy2mcp.adapters.mongodb_adapter import MongoAdapter
 from legacy2mcp.adapters.mqtt_adapter import MqttAdapter
@@ -88,6 +89,8 @@ def build_adapter(adapter_config: AdapterConfig) -> BaseAdapter:
         return GrpcAdapter(adapter_config.id, adapter_config.grpc_settings())
     if adapter_config.type == "opcua":
         return OpcUaAdapter(adapter_config.id, adapter_config.opcua_settings())
+    if adapter_config.type == "iso8583":
+        return Iso8583Adapter(adapter_config.id, adapter_config.iso8583_settings())
     raise ValueError(f"Unknown adapter type: '{adapter_config.type}'")
 
 
