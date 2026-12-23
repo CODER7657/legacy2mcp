@@ -50,6 +50,10 @@ HTTP_METHODS = ("get", "post", "put", "patch", "delete")
 _ROUTER_METHODS = (*HTTP_METHODS, "all", "options", "head")
 _JS_EXTS = (".tsx", ".ts", ".jsx", ".mjs", ".cjs", ".js")
 _ROUTER_NAME_RE = re.compile(r"^(app|server|router|api|routes?|\w+Router)$")
+# Koa apps and routers are constructed with `new`, so their receivers resolve
+# from the imported constructor name rather than a `_ROUTER_NAME_RE` match.
+_KOA_APP_CTORS = {"koa"}
+_KOA_ROUTER_CTORS = {"@koa/router", "koa-router"}
 _EXPRESS_PATH_PARAM_RE = re.compile(r":(\w+)\??")
 _NEXT_SEGMENT_RE = re.compile(r"^\[(?:\.\.\.)?(\w+)\]$|^\[\[\.\.\.(\w+)\]\]$")
 _REQ_NAMES = {"req", "request"}
@@ -546,6 +550,27 @@ def _express_path(raw: str) -> str:
     path = _EXPRESS_PATH_PARAM_RE.sub(r"{\1}", raw)
     return path if path.startswith("/") else "/" + path
 
+
+def _koa_router_prefix(value) -> str | None:
+    """The statically known `prefix` of a `new Router({ prefix: "/api" })`, or None."""
+    args = _args(value)
+    if not args or args[0].type != "object":
+        return None
+    for pair in args[0].named_children:
+        if pair.type != "pair":
+            continue
+        key_node = pair.child_by_field_name("key")
+        key = _string_value(key_node) if key_node is not None and key_node.type == "string" else _text(key_node)
+        if key == "prefix":
+            return _string_value(pair.child_by_field_name("value"))
+    return None
+
+
+def _join_koa_prefix(prefix: str, path: str) -> str:
+    base = prefix.rstrip("/")
+    rest = path.lstrip("/")
+    return (base + "/" + rest) if rest else (base or "/")
+
 def _controller_options_path(options) -> str | None:
     """Extract a statically known path from NestJS controller options.
 
@@ -681,6 +706,9 @@ class JavaScriptAnalyzer:
         imports = _Imports(rel)
         apps: set[str] = set()  # identifiers holding an express app/router
         fastify_apps: set[str] = set()  # identifiers holding a fastify instance
+        koa_apps: set[str] = set()  # identifiers holding a koa app (new Koa())
+        koa_routers: set[str] = set()  # identifiers holding a koa router
+        koa_prefixes: dict[str, str] = {}  # koa router name -> static { prefix }
         self._collect_imports(root, imports)
         module.imports = dict(sorted(imports.map.items()))
         result.nestjs_global_prefixes.extend(
@@ -689,13 +717,15 @@ class JavaScriptAnalyzer:
         # Variables bound to a constructed client (`const stripe = new Stripe(key)`,
         # `const mailer = nodemailer.createTransport()`) resolve like their source
         # for side-effect classification, but aren't imports.
-        self._collect_bindings(root, imports, apps, fastify_apps)
+        self._collect_bindings(root, imports, apps, fastify_apps, koa_apps, koa_routers, koa_prefixes)
         result.frameworks |= self._frameworks(imports)
 
         # Pass 1: entry points declared by calls (express routes, cron, workers...).
         handlers: dict[tuple[int, int], str] = {}  # inline handler fn node -> synthetic qualname
         inline_nodes: dict[tuple[int, int], object] = {}
-        eps, mounts = self._call_entry_points(root, rel, imports, apps, fastify_apps, handlers, inline_nodes)
+        eps, mounts = self._call_entry_points(
+            root, rel, imports, apps, fastify_apps, koa_apps, koa_routers, koa_prefixes, handlers, inline_nodes
+        )
         eps.extend(self._nestjs_entry_points(root, rel, imports))
         result.mounts.extend(mounts)
 
@@ -724,6 +754,8 @@ class JavaScriptAnalyzer:
             result.frameworks.add("express")
         if any(e.framework == "fastify" for e in result.entry_points):
             result.frameworks.add("fastify")
+        if any(e.framework == "koa" for e in result.entry_points):
+            result.frameworks.add("koa")
         return result
 
     # -- bindings -----------------------------------------------------------
@@ -745,7 +777,16 @@ class JavaScriptAnalyzer:
                 if pattern is not None and value is not None and value.type == "call_expression":
                     imports.add_require(pattern, value)
 
-    def _collect_bindings(self, root, imports: _Imports, apps: set[str], fastify_apps: set[str]) -> None:
+    def _collect_bindings(
+        self,
+        root,
+        imports: _Imports,
+        apps: set[str],
+        fastify_apps: set[str],
+        koa_apps: set[str],
+        koa_routers: set[str],
+        koa_prefixes: dict[str, str],
+    ) -> None:
         for n in self._walk(root):
             if n.type == "variable_declarator":
                 pattern, value = n.child_by_field_name("name"), n.child_by_field_name("value")
@@ -753,13 +794,23 @@ class JavaScriptAnalyzer:
                     continue
                 if value.type == "await_expression" and value.named_children:
                     value = value.named_children[0]
-                self._binding(_text(pattern), value, imports, apps, fastify_apps)
+                self._binding(_text(pattern), value, imports, apps, fastify_apps, koa_apps, koa_routers, koa_prefixes)
             elif n.type == "assignment_expression":
                 left, right = n.child_by_field_name("left"), n.child_by_field_name("right")
                 if left is not None and right is not None and left.type == "identifier" and _text(left) not in imports.map:
-                    self._binding(_text(left), right, imports, apps, fastify_apps)
+                    self._binding(_text(left), right, imports, apps, fastify_apps, koa_apps, koa_routers, koa_prefixes)
 
-    def _binding(self, name: str, value, imports: _Imports, apps: set[str], fastify_apps: set[str]) -> None:
+    def _binding(
+        self,
+        name: str,
+        value,
+        imports: _Imports,
+        apps: set[str],
+        fastify_apps: set[str],
+        koa_apps: set[str],
+        koa_routers: set[str],
+        koa_prefixes: dict[str, str],
+    ) -> None:
         if value.type == "call_expression":
             callee = imports.qualify(_dotted(value.child_by_field_name("function")) or "")
             if callee in {"express", "express.Router", "express.express", "express.default"} or callee.endswith("express.Router") \
@@ -780,8 +831,16 @@ class JavaScriptAnalyzer:
                 imports.instances[name] = callee + "()"
         elif value.type == "new_expression":
             raw = _dotted(value.child_by_field_name("constructor")) or ""
+            qualified = imports.qualify(raw)
             if imports.is_imported(raw):
-                imports.instances[name] = imports.qualify(raw) + "()"
+                imports.instances[name] = qualified + "()"
+            if qualified in _KOA_APP_CTORS:
+                koa_apps.add(name)
+            elif qualified in _KOA_ROUTER_CTORS:
+                koa_routers.add(name)
+                prefix = _koa_router_prefix(value)
+                if prefix:
+                    koa_prefixes[name] = prefix
 
     @staticmethod
     def _frameworks(imports: _Imports) -> set[str]:
@@ -802,6 +861,9 @@ class JavaScriptAnalyzer:
 
         if any(t == "fastify" or t.startswith("fastify.") for t in targets):
             found.add("fastify")
+
+        if any(t in _KOA_APP_CTORS or t in _KOA_ROUTER_CTORS for t in targets):
+            found.add("koa")
 
         return found
 
@@ -1445,7 +1507,19 @@ class JavaScriptAnalyzer:
         qualified = imports.qualify(name)
         return any(qualified.startswith(m + ".") or qualified == m for m in imports.local_modules)
 
-    def _call_entry_points(self, root, rel, imports, apps, fastify_apps, handlers, inline_nodes):
+    def _call_entry_points(
+        self,
+        root,
+        rel,
+        imports,
+        apps,
+        fastify_apps,
+        koa_apps,
+        koa_routers,
+        koa_prefixes,
+        handlers,
+        inline_nodes,
+    ):
         eps: list[EntryPoint] = []
         mounts: list[Mount] = []
         stack = [root]
@@ -1473,13 +1547,15 @@ class JavaScriptAnalyzer:
             obj_name = _dotted(obj) or ""
             qualified_obj = imports.qualify(obj_name)
             is_fastify = obj_name in fastify_apps or obj_name == "fastify"
+            is_koa = obj_name in koa_apps or obj_name in koa_routers
 
             # express: app.get("/p", mw, handler) / router.route("/p").get(handler)
             # fastify: fastify.get("/p", handler) on an instance, same verb shape
+            # koa: router.get("/p", handler) on a `new Router()` / `new Koa()` app
             if prop in _ROUTER_METHODS and args:
                 raw = _string_value(args[0])
                 route_obj = obj.type == "identifier" and (
-                    obj_name in apps or is_fastify or _ROUTER_NAME_RE.match(obj_name)
+                    obj_name in apps or is_fastify or is_koa or _ROUTER_NAME_RE.match(obj_name)
                 )
                 if raw is None and obj.type == "call_expression":
                     # router.route("/p").get(h).post(h): walk back to the .route() call.
@@ -1499,15 +1575,21 @@ class JavaScriptAnalyzer:
                         inner = inner_fn.child_by_field_name("object") if inner_prop in _ROUTER_METHODS else None
                 else:
                     handler_args = args[1:]
-                if route_obj and obj_name not in apps and not is_fastify and handler_args and not self._looks_like_handler(handler_args[-1], imports):
+                if route_obj and obj_name not in apps and not is_fastify and not is_koa \
+                        and handler_args and not self._looks_like_handler(handler_args[-1], imports):
                     route_obj = False  # e.g. an axios instance named `api`: api.post("/x", data)
                 if route_obj and raw is not None and handler_args and (raw.startswith("/") or raw == "*"):
                     method = prop.upper() if prop != "all" else "ANY"
                     path = _express_path(raw)
+                    if is_koa:
+                        prefix = koa_prefixes.get(obj_name)
+                        if prefix:
+                            path = _join_koa_prefix(prefix, path)
                     ref = self._handler_ref(handler_args[-1], rel, imports, f"<{method} {path}>", handlers, inline_nodes)
                     middleware = [imports.qualify(d) for d in (_dotted(a) for a in handler_args[:-1]) if d]
                     if ref:
-                        eps.append(EntryPoint(kind="http_route", framework="fastify" if is_fastify else "express",
+                        framework = "fastify" if is_fastify else ("koa" if is_koa else "express")
+                        eps.append(EntryPoint(kind="http_route", framework=framework,
                                               handler=ref, file=rel, line=_line(n), name=f"{method} {path}",
                                               method=method, path=path, middleware=middleware))
                     continue

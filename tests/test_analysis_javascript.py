@@ -184,6 +184,36 @@ def test_fastify_routes_route_options_and_register_prefix():
     assert "fastify" in result.frameworks
 
 
+def test_koa_routes_and_router_prefix():
+    result = _analyze("src/server.js", """
+        const Koa = require("koa");
+        const Router = require("@koa/router");
+        const app = new Koa();
+        const router = new Router({ prefix: "/api" });
+        router.get("/users", async (ctx) => {});
+        router.post("/users", createUser);
+        app.use(router.routes());
+    """)
+    assert sorted((e.name, e.method, e.path, e.framework) for e in result.entry_points) == [
+        ("GET /api/users", "GET", "/api/users", "koa"),
+        ("POST /api/users", "POST", "/api/users", "koa"),
+    ]
+    assert "koa" in result.frameworks
+
+
+def test_koa_es_imports_without_prefix():
+    result = _analyze("app.js", """
+        import Koa from "koa";
+        import Router from "@koa/router";
+        const app = new Koa();
+        const router = new Router();
+        router.get("/health", async (ctx) => {});
+        app.use(router.routes());
+    """)
+    assert [(e.name, e.framework) for e in result.entry_points] == [("GET /health", "koa")]
+    assert "koa" in result.frameworks
+
+
 def test_fastify_plugin_parameter_routes():
     result = _analyze("src/routes/orders.js", """
         module.exports = async function orders(fastify) {

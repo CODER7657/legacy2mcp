@@ -16,7 +16,7 @@ shows where everything lives.
    and `X.as_view("name")`. *File:* `analyzers/python.py`.
 3. **FastAPI `app.include_router(router, prefix="/v1")`** should prefix that
    router's routes, the way Django `include()` already does via `Mount`.
-4. **Koa / koa-router routes** (`router.get("/x", handler)`). *File:* `analyzers/javascript.py`.
+4. ~~**Koa / koa-router routes** (`router.get("/x", handler)`). *File:* `analyzers/javascript.py`.~~ Done (#326).
 5. **NestJS controllers.** `@Controller("orders")` + `@Get(":id")` decorators
    in TypeScript.
 6. ~~**Next.js server actions.** Functions in files starting with `"use server"`
