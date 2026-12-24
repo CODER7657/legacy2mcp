@@ -705,6 +705,9 @@ def test_password_text_rejects_https_to_http_redirect_before_following(monkeypat
         def __init__(self, session, timeout):
             captured["session"] = session
 
+        def load(self, url):
+            raise AssertionError("the fake client loads nothing")
+
     monkeypatch.setattr(soap_adapter, "Transport", CapturingTransport)
     monkeypatch.setattr(soap_adapter.zeep, "Client", lambda *args, **kwargs: client)
     SoapAdapter("secure", _username_only_settings())._get_client()

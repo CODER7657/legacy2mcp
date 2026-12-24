@@ -47,6 +47,9 @@ def _capture_zeep_client(monkeypatch):
             self.timeout = timeout
             captured["transport"] = self
 
+        def load(self, url):
+            raise AssertionError("the fake client loads nothing")
+
     def fake_client(wsdl_url, *, transport, wsse):
         captured.update(wsdl_url=wsdl_url, transport=transport, wsse=wsse)
         return SimpleNamespace(wsdl_url=wsdl_url, transport=transport, wsse=wsse)

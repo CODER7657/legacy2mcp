@@ -60,7 +60,7 @@ it ever reaches your backend — not after.
 | Area | Covered |
 |---|---|
 | **Type mapping** | `string` / `int` / `long` / `decimal` / `boolean` / `date` / `dateTime` / `base64Binary` / … → JSON Schema types + formats |
-| **Structure** | nested complex types, repeated elements → arrays, `xsd:enumeration` → `enum`, recursion depth-limited |
+| **Structure** | nested complex types, repeated elements → arrays, restricted simple types → their base type, `xsd:enumeration` → `enum`, `xsd:list` → arrays, `xsd:union` → `anyOf`, recursion depth-limited |
 | **Discovery** | every service → port → binding → operation; duplicate tool names rejected at startup |
 | **Invocation** | argument validation, `zeep` call, response serialized to plain JSON, single-field responses re-wrapped to a named result |
 | **Errors** | SOAP faults and transport errors caught and returned as clean messages — no stack traces to the caller |
