@@ -43,7 +43,9 @@ def service():
 
     class Handler(BaseHTTPRequestHandler):
         def do_POST(self):
-            body = etree.fromstring(self.rfile.read(int(self.headers["Content-Length"])))
+            # No entity expansion or network access, even in a test fake.
+            parser = etree.XMLParser(resolve_entities=False, no_network=True, load_dtd=False)
+            body = etree.fromstring(self.rfile.read(int(self.headers["Content-Length"])), parser)
             find = body.find(".//{urn:t}Find")
             received.append({etree.QName(el).localname: el.text for el in find})
             self.send_response(200)
