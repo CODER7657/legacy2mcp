@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   re-export selections after re-running `analyze`.
 
 ### Fixed
+- **`analyze` treats protocol-relative outbound URLs (`//host/path`) as
+  external** (#346): an outbound HTTP write to `//host/path` is now a high-risk
+  external call attributed to the parsed host in the data-access graph, instead
+  of a low-risk call to the app's own API (`http:self`). A malformed or
+  credential-bearing authority falls back to `http:external`, so URL userinfo
+  never reaches the graph.
 - **`analyze` no longer reports SQL that writes through a `WITH` clause as
   read-only** (#333): `WITH ... DELETE`/`INSERT`/`UPDATE`/`MERGE`, and a
   PostgreSQL CTE that itself writes, are now database writes on the table they
