@@ -41,7 +41,8 @@ _KIND_LABEL = {
 def resource_for(effect: SideEffect) -> Resource:
     kind, detail = effect.kind, effect.detail.strip()
     if kind == "http_out":
-        if detail.startswith("/"):
+        # `//host/path` is a scheme-relative external URL, not the app's own API.
+        if detail.startswith("/") and not detail.startswith("//"):
             return Resource(id="http:self", kind=kind, label="own API (relative URL)")
         # A credential in the URL must not reach the resource id or label:
         # drop the userinfo first (callers may hand in a detail the pipeline
@@ -51,7 +52,11 @@ def resource_for(effect: SideEffect) -> Resource:
         # A malformed authority (a bad IPv6 literal like "[::1/", or characters
         # invalid under NFKC normalization) must not abort the whole analysis.
         try:
-            host = urlparse(stripped).netloc if "://" in stripped else ""
+            host = (
+                urlparse(stripped).netloc
+                if "://" in stripped or stripped.startswith("//")
+                else ""
+            )
         except ValueError:
             host = ""
         if "@" in host:

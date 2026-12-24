@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from legacy2mcp.analysis.analyzers import javascript
+from legacy2mcp.analysis.graph.build import resource_for
 from legacy2mcp.analysis.model import RISK_LEVELS, EntryPoint, SideEffect
 from legacy2mcp.analysis.pipeline import run_analysis
 from legacy2mcp.analysis.risk import rules
@@ -40,6 +41,24 @@ def _eff(kind, op, detail="", verb="x", call="lib.x"):
 )
 def test_classify_effect(effect, level):
     assert rules.classify_effect(effect)[0] == level
+
+
+def test_protocol_relative_outbound_url_is_external():
+    effect = SideEffect(
+        kind="http_out",
+        op="write",
+        call="requests.post",
+        line=4,
+        detail="//evil.example.com/exfil",
+        verb="post",
+    )
+    level, reason = rules.classify_effect(effect)
+    assert level == rules.HIGH
+    assert reason == "sends data to an external service (evil.example.com)"
+    resource = resource_for(effect)
+    assert resource.id == "http:evil.example.com"
+    assert resource.kind == "http_out"
+    assert resource.label == "evil.example.com"
 
 
 def test_entry_rules_and_auth():

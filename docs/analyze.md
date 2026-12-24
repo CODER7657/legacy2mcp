@@ -90,7 +90,7 @@ fails the test.
 | `db` | `write` | low-risk write | writes the target rows; a delete verb (`DELETE`, `DROP`, `TRUNCATE`, `destroy`, `deleteMany`, ...) is high-risk |
 | `db` | `unknown` | low-risk write | SQL that couldn't be classified as read or write, including `SELECT FOR UPDATE`, `EXECUTE IMMEDIATE` and unresolved PL/SQL |
 | `http_out` | `read` | read-only | reads never add risk |
-| `http_out` | `write` | high-risk write | sends data to an external service; a URL that starts with `/` (the app's own API) is low-risk |
+| `http_out` | `write` | high-risk write | sends data to an external service; a relative path starting with a single `/` (the app's own API) is low-risk, while `//host/path` is an external URL |
 | `http_out` | `unknown` | low-risk write | an outbound call whose method couldn't be read |
 | `email` | `read` | read-only | reads never add risk |
 | `email` | `write` | high-risk write | sends email outside the system |

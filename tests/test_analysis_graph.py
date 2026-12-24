@@ -296,7 +296,7 @@ def test_run_analysis_collapses_credentials_into_one_host_resource(tmp_path):
         ("https://example-user:FAKE_PASSWORD@/charge", "http:external", "external HTTP"),
         ("https://exa mpl@e.test/", "http:external", "external HTTP"),
         ("/health", "http:self", "own API (relative URL)"),
-        ("//example-user:FAKE_PASSWORD@example.test/charge", "http:self", "own API (relative URL)"),
+        ("//example-user:FAKE_PASSWORD@example.test/charge", "http:external", "external HTTP"),
     ],
     ids=[
         "raw-userinfo",
