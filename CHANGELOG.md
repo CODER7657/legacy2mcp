@@ -78,6 +78,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   re-export selections after re-running `analyze`.
 
 ### Fixed
+- **Postgres tools work again after an error**: a statement that Postgres
+  rejected, such as a filter with an invalid date, left the connection in an
+  aborted transaction, and every later call failed until legacy2mcp was
+  restarted. A failed call is now rolled back, so a write whose result couldn't
+  be read is no longer saved by the next call either. A connection that was lost,
+  for example because the server restarted, is replaced on the next call. The
+  call that failed is not repeated.
 - **`analyze` reports more SQL writes that start with a read keyword** (#342):
   `EXPLAIN ANALYZE` of a write, `SELECT ... INTO` a table or file, and a string
   with several statements, such as `SELECT 1; DELETE FROM orders`, are no longer

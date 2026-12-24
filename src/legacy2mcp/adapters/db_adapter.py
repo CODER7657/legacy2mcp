@@ -73,7 +73,7 @@ class DbAdapter(BaseAdapter):
         self._tool_index: dict[str, tuple[str, Any]] = {}
 
     def _get_conn(self) -> Any:
-        if self._conn is not None:
+        if self._conn is not None and not self.dialect.is_closed(self._conn):
             return self._conn
         self._conn = self.dialect.connect(self.settings.resolve_dsn(), self.settings.timeout_seconds)
         return self._conn
@@ -291,7 +291,13 @@ class DbAdapter(BaseAdapter):
             raise AdapterError(f"Unknown tool '{tool_name}' for adapter '{self.adapter_id}'.")
 
         kind, spec = self._tool_index[tool_name]
-        conn = self._get_conn()
+        try:
+            conn = self._get_conn()
+        except Exception as exc:
+            # The driver's message names the host and user, so it stays out.
+            raise AdapterError(
+                f"Database error on tool '{tool_name}': could not connect ({type(exc).__name__})"
+            ) from exc
 
         try:
             if kind == "table_select":

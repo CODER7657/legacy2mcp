@@ -69,6 +69,8 @@ class FakeCursor:
 
 
 class FakeConnection:
+    closed = False
+
     def __init__(self, catalog=None, result=((), []), fail_with=None):
         self.catalog = catalog or {}
         self.result = result
@@ -175,6 +177,15 @@ def test_failed_call_rolls_back_so_the_connection_stays_usable():
             conn, _apply_discount_info(), None, {"p_order_id": 99, "p_pct": 1, "p_note": "a"}, read_only=False
         )
     assert conn.rollbacks == 1 and conn.commits == 0
+
+
+def test_failed_call_reports_its_own_error_when_the_rollback_fails_too():
+    conn = FakeConnection(fail_with=RuntimeError("server closed the connection"))
+    conn.rollback = lambda: (_ for _ in ()).throw(RuntimeError("the connection is closed"))
+    with pytest.raises(RuntimeError, match="server closed the connection"):
+        PostgresDialect().call_procedure(
+            conn, _apply_discount_info(), None, {"p_order_id": 1, "p_pct": 1, "p_note": "a"}, read_only=False
+        )
 
 
 # --- PostgresDialect.describe_procedure: the catalog lookup -------------------

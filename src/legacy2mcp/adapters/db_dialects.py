@@ -27,6 +27,7 @@ call in `call_procedure()`. Postgres, SQL Server and Oracle implement it so far.
 
 from __future__ import annotations
 
+import contextlib
 import re
 import unicodedata
 from abc import ABC, abstractmethod
@@ -228,6 +229,11 @@ class DbDialect(ABC):
         """Open a DB-API connection. Raises on failure."""
         raise NotImplementedError
 
+    def is_closed(self, conn: Any) -> bool:
+        """True when the driver already knows `conn` is gone, so the adapter
+        opens a new one for the next call. No query is sent to find out."""
+        return False
+
     @abstractmethod
     def list_tables(self, conn: Any, db_schema: str | None) -> list[str]:
         """The base tables (no views) of `db_schema`, or of the dialect's
@@ -345,6 +351,20 @@ class PostgresDialect(DbDialect):
 
         return psycopg.connect(dsn, connect_timeout=timeout_seconds)
 
+    def is_closed(self, conn: Any) -> bool:
+        return bool(conn.closed)
+
+    def _rollback(self, conn: Any) -> None:
+        # Leave the cached connection usable: a failed statement aborts the
+        # whole Postgres transaction until it's rolled back. If that fails
+        # too, close it so the next call gets a new one. Nothing is raised
+        # here: the first error is the one to report.
+        try:
+            conn.rollback()
+        except Exception:
+            with contextlib.suppress(Exception):
+                conn.close()
+
     def list_tables(self, conn: Any, db_schema: str | None) -> list[str]:
         sql = (
             "SELECT table_name FROM information_schema.tables "
@@ -391,11 +411,15 @@ class PostgresDialect(DbDialect):
         # psycopg reads `%` in the SQL text as a placeholder, so a literal
         # one (a LIKE pattern) is doubled first.
         translated = _PARAM_TOKEN.sub(lambda m: f"%({m.group(1)})s", sql.replace("%", "%%"))
-        with conn.cursor() as cur:
-            cur.execute(translated, params)
-            rows = self._rows_from_cursor(cur)
+        try:
+            with conn.cursor() as cur:
+                cur.execute(translated, params)
+                rows = self._rows_from_cursor(cur)
             conn.commit()
-            return rows
+        except Exception:
+            self._rollback(conn)
+            raise
+        return rows
 
     def describe_procedure(self, conn: Any, name: str, db_schema: str | None) -> ProcedureInfo:
         # Grouped by specific_name rather than routine_name so overloads
@@ -496,9 +520,7 @@ class PostgresDialect(DbDialect):
                 rows = self._rows_from_cursor(cur)
             conn.commit()
         except Exception:
-            # Leave the cached connection usable: a failed statement aborts
-            # the whole Postgres transaction until it's rolled back.
-            conn.rollback()
+            self._rollback(conn)
             raise
         return rows
 
