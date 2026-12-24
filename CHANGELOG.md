@@ -125,6 +125,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   be read is no longer saved by the next call either. A connection that was lost,
   for example because the server restarted, is replaced on the next call. The
   call that failed is not repeated.
+- **`analyze` reads Java fields used through `this.`**: `this.owners.deleteById(id)`
+  now has the same database, HTTP, email, queue, payment or file effect as
+  `owners.deleteById(id)`, and a call on another of the app's classes is followed.
+  Before, a `GET` route that deletes this way was shown as read-only and offered
+  as a tool. Inherited fields are still not resolved.
 - **`analyze` reports more SQL writes that start with a read keyword** (#342):
   `EXPLAIN ANALYZE` of a write, `SELECT ... INTO` a table or file, and a string
   with several statements, such as `SELECT 1; DELETE FROM orders`, are no longer

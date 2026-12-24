@@ -335,6 +335,25 @@ def _servlet_paths_from_web_xml(
     return []
 
 
+def _field_of_this(node: Any, class_name: str) -> str | None:
+    """The field in `this.owners`, `(this).owners` or `Shop.this.owners`, when `this`
+    is the class being read and not an anonymous or local class inside it."""
+    if node is None or node.type != "field_access":
+        return None
+    owner, field = node.child_by_field_name("object"), node.child_by_field_name("field")
+    while owner is not None and owner.type == "parenthesized_expression":
+        owner = next((c for c in owner.named_children if "comment" not in c.type), None)
+    if owner is None or field is None:
+        return None
+    if owner.type == "this":
+        body = node.parent
+        while body is not None and body.type not in ("class_body", "enum_body", "interface_body"):
+            body = body.parent
+        name = body.parent.child_by_field_name("name") if body is not None else None
+        return _text(field) if name is not None and _text(name) == class_name else None
+    return _text(field) if "".join(_text(owner).split()) == f"{class_name}.this" else None
+
+
 class JavaAnalyzer:
     languages = ("java",)
 
@@ -521,7 +540,8 @@ class JavaAnalyzer:
                 _servlet_paths_from_web_xml(source.path, class_name, package_name, scan_root)
             )
 
-        # Collect class-level field & constructor parameter types: var_name -> type_text
+        # Collect class-level field & constructor parameter types: var_name -> type_text.
+        # A field is also kept as `field:<name>`, which no parameter or local can hide.
         class_var_types: dict[str, str] = {}
         body_node = _child_of_type(class_node, "class_body")
         if body_node is not None:
@@ -534,6 +554,7 @@ class JavaAnalyzer:
                                 vname = _child_of_type(child, "identifier")
                                 if vname is not None:
                                     class_var_types[_text(vname)] = ftype
+                                    class_var_types[f"field:{_text(vname)}"] = ftype
                 elif member.type == "constructor_declaration":
                     cparams = _child_of_type(member, "formal_parameters")
                     if cparams is not None:
@@ -889,6 +910,11 @@ class JavaAnalyzer:
 
         obj_node = inv_node.child_by_field_name("object")
         obj_text = _text(obj_node) if obj_node else ""
+        field = _field_of_this(obj_node, class_name)
+        if f"field:{field}" in var_types:
+            obj_text = field
+            var_types = {**var_types, field: var_types[f"field:{field}"]}
+        written = f"this.{field}" if field else obj_text
         line = _line(inv_node)
 
         # Determine receiver type and resolved call target for Resolver
@@ -928,7 +954,7 @@ class JavaAnalyzer:
                 if param_arg:
                     servlet_query_params.append(param_arg)
 
-        display_call = f"{obj_text}.{method_name}" if obj_text else f"{class_name}.{method_name}"
+        display_call = f"{written}.{method_name}" if obj_text else f"{class_name}.{method_name}"
         effect = self._classify_call(
             inv_node,
             method_name=method_name,

@@ -6,6 +6,7 @@ from pathlib import Path
 import pytest
 
 from legacy2mcp.analysis.analyzers import java
+from legacy2mcp.analysis.pipeline import run_analysis
 from legacy2mcp.analysis.walk import SourceFile
 
 pytestmark = pytest.mark.skipif(not java.available(), reason="tree-sitter not installed")
@@ -595,3 +596,144 @@ def test_web_xml_falls_back_to_the_standard_parser_without_defusedxml(tmp_path, 
     path.write_text(_WEB_XML, encoding="utf-8")
     root = java._parse_untrusted_xml(path)
     assert root is not None and root.tag == "web-app"
+
+
+# -- fields used through `this.` ----------------------------------------------
+
+THIS_CALLS = """
+package com.example;
+
+import com.stripe.service.RefundService;
+import org.springframework.kafka.core.KafkaTemplate;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.web.client.RestTemplate;
+
+class Shop {
+    private final OwnerRepository owners;
+    private RestTemplate http;
+    private JavaMailSender mail;
+    private KafkaTemplate<String, String> queue;
+    private RefundService refunds;
+    private Billing billing;
+    private String name;
+
+    Shop(OwnerRepository owners) { this.owners = owners; }
+
+    void run(String id) { %s; }
+}
+"""
+
+
+@pytest.mark.parametrize("call, effect", [
+    ("owners.deleteById(id)", ("db", "write", "OwnerRepository")),
+    ("owners.findAll()", ("db", "read", "OwnerRepository")),
+    ('http.postForObject("https://a.example", id, String.class)', ("http_out", "write", "https://a.example")),
+    ("mail.send(id)", ("email", "write", "")),
+    ('queue.send("orders", id)', ("queue", "write", "orders")),
+    ("refunds.create(id)", ("payment", "write", "RefundService")),
+])
+def test_a_field_used_through_this_has_the_same_effect_as_without_it(call, effect):
+    for written in (call, f"this.{call}", f"this\n            .{call}", f"this /* mine */ .{call}",
+                    f"(this).{call}", f"Shop.this.{call}", f"list.forEach(x -> this.{call})"):
+        result = _analyze("Shop.java", THIS_CALLS % written)
+        assert _effects(result, "Shop.run") == [effect], written
+
+
+def test_a_call_on_a_field_through_this_is_followed_to_its_class():
+    result = _analyze("Shop.java", THIS_CALLS % "this.billing.charge(id)")
+    assert _func(result, "Shop.run").calls == _func(
+        _analyze("Shop.java", THIS_CALLS % "billing.charge(id)"), "Shop.run").calls
+    assert "com.example.Billing.Billing.charge" in _func(result, "Shop.run").calls
+
+
+def test_this_means_the_field_and_not_a_parameter_or_local_with_its_name():
+    result = _analyze(
+        "A.java",
+        """
+        class A {
+            private OwnerRepository store;
+            private Cart cart;
+
+            A(Object store) { this.store = (OwnerRepository) store; }
+
+            void param(Cart store) { this.store.deleteById(1L); }
+            void local() { Cart store = new Cart(); this.store.deleteById(1L); }
+            void bare(Cart store) { store.deleteById(1L); }
+            void field(OwnerRepository cart) { this.cart.deleteById(1L); }
+        }
+        """,
+    )
+    delete = [("db", "write", "OwnerRepository")]
+    assert _effects(result, "A.param") == delete
+    assert _effects(result, "A.local") == delete
+    assert _effects(result, "A.bare") == []
+    assert _effects(result, "A.field") == []
+
+
+@pytest.mark.parametrize("nested", [
+    "Runnable r = new Runnable() { Cart store; public void run() { %s; } };",
+    "class Local { Cart store; void run() { %s; } }",
+    "enum Local { X; Cart store; void run() { %s; } }",
+    "interface Local { default void run() { %s; } }",
+])
+def test_this_inside_an_anonymous_or_local_class_is_not_the_outer_class(nested):
+    code = "class A { OwnerRepository store; void go() { " + nested + " } }"
+    assert _effects(_analyze("A.java", code % "this.store.deleteById(1L)"), "A.go") == []
+    assert _effects(_analyze("A.java", code % "A.this.store.deleteById(1L)"), "A.go") == [
+        ("db", "write", "OwnerRepository")]
+
+
+def test_a_field_named_like_a_static_class_or_a_request_reads_the_same_through_this():
+    code = """
+    class A {
+        javax.mail.Transport Transport;
+        CustomRequest req;
+
+        void go() { %sTransport.send(m); %sreq.getParameter("q"); }
+    }
+    """
+    bare, this = (_func(_analyze("A.java", code % (o, o)), "A.go") for o in ("", "this."))
+    assert [e.kind for e in this.side_effects] == [e.kind for e in bare.side_effects] == ["email"]
+    assert this.calls == bare.calls
+
+
+@pytest.mark.parametrize("call", [
+    "this.missing.deleteById(1L)",  # an inherited field: its type isn't in this file
+    "this.name.trim()",
+    "other.owners.deleteById(1L)",  # another object's field may have any type
+])
+def test_no_effect_is_guessed_when_the_field_type_is_not_known(call):
+    assert _effects(_analyze("Shop.java", THIS_CALLS % call), "Shop.run") == []
+
+
+def test_a_route_that_deletes_through_this_is_not_offered_as_read_only(tmp_path):
+    (tmp_path / "Owners.java").write_text(textwrap.dedent(
+        """
+        import org.springframework.web.bind.annotation.*;
+
+        @RestController
+        class Owners {
+            private final OwnerRepository owners;
+            private final Cleaner cleaner;
+
+            Owners(OwnerRepository owners, Cleaner cleaner) { this.owners = owners; this.cleaner = cleaner; }
+
+            @GetMapping("/direct") String direct() { this.owners.deleteById(1L); return ""; }
+            @GetMapping("/helper") String helper() { this.cleaner.clean(); return ""; }
+            @GetMapping("/read") Object read() { return this.owners.findAll(); }
+        }
+        """), encoding="utf-8")
+    (tmp_path / "Cleaner.java").write_text(textwrap.dedent(
+        """
+        class Cleaner {
+            private OwnerRepository owners;
+
+            void clean() { this.owners.deleteAll(); }
+        }
+        """), encoding="utf-8")
+    flows = {f.path: f for f in run_analysis(tmp_path).flows}
+    risks = {path: f.risk for path, f in flows.items()}
+    assert risks["/read"] == "read_only"
+    assert [r.resource for r in flows["/read"].resources] == ["db:OwnerRepository"]
+    assert risks["/direct"] != "read_only"
+    assert risks["/helper"] != "read_only"
