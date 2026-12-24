@@ -1372,8 +1372,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "object",
-            "description": "Long (structure not inferred -- review); URL path parameter"
+            "type": "integer",
+            "description": "URL path parameter"
           }
         },
         "additionalProperties": false,
@@ -1398,8 +1398,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "object",
-            "description": "Long (structure not inferred -- review); URL path parameter"
+            "type": "integer",
+            "description": "URL path parameter"
           },
           "order": {
             "type": "object",
@@ -1431,8 +1431,8 @@
         "type": "object",
         "properties": {
           "id": {
-            "type": "object",
-            "description": "Long (structure not inferred -- review); URL path parameter"
+            "type": "integer",
+            "description": "URL path parameter"
           },
           "request": {
             "type": "object",
@@ -1574,7 +1574,7 @@
         "prerequisites": [
           "Decide the approval policy (who approves, which writes are auto-approved)",
           "Add authentication to 1 write flow(s) that showed none",
-          "Write explicit body schemas for 5 tool(s) whose fields weren't inferred"
+          "Write explicit body schemas for 4 tool(s) whose fields weren't inferred"
         ],
         "exit_criteria": [
           "Every write is attributable to an approver in the audit log",

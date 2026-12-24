@@ -104,6 +104,8 @@ def _endpoint(tool: ToolProposal, analysis: Analysis, todos: list[str]) -> dict:
     for name, schema in props.items():
         jtype = schema.get("type", "string")
         location = location_of.get(name) or ("path" if f"{{{name}}}" in (tool.path or "") else "query")
+        if location == "path" and f"{{{name}}}" in (tool.path or "") and jtype not in _PRIMITIVE:
+            jtype = "string"  # a report saved by an older version can still say object or array
         if location == "form":
             todos.append(f"{tool.name}: '{name}' is a form field in the app; the REST adapter sends a JSON body -- confirm the app accepts JSON")
             location = "body"

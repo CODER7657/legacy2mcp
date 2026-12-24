@@ -59,6 +59,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `pyiso8583` is a lazy `legacy2mcp[iso8583]` extra.
 
 ### Changed
+- **Generated REST tools keep every URL path parameter**: a UUID, enum or date in
+  the path was left out as a structured object, so the tool could never be called.
+  A path parameter whose type isn't recognised is now sent as text, and the report
+  shows its type. `UUID`, `Long`, `Double`, `BigDecimal` and similar types are also
+  recognised in query strings and JSON bodies, where they used to be left as a TODO.
 - **`analyze` applies Flask `register_blueprint()` prefixes** (#338): a route on a
   blueprint registered with `url_prefix="/api"` is now `/api/users`, not `/users`.
   As in Flask, that prefix replaces the blueprint's own `url_prefix`, nested

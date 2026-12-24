@@ -17,6 +17,11 @@ _SKIP_SEGMENTS = {"api", "rest", "v1", "v2", "v3", "v4"}
 _TYPE_MAP = {
     "int": "integer", "integer": "integer", "float": "number", "number": "number", "decimal": "number",
     "bool": "boolean", "boolean": "boolean", "str": "string", "string": "string",
+    "long": "integer", "short": "integer", "bigint": "integer", "biginteger": "integer",
+    "double": "number", "bigdecimal": "number",
+    "uuid": "string", "uuid.uuid": "string",
+    **{f"{prefix}uuid{version}": "string" for version in range(1, 9)
+       for prefix in ("", "pydantic.", "pydantic.types.")},
 }
 _LIST_RE = re.compile(r"^(?:list|List|Sequence|tuple)\[|\[\]$|^Array<")
 _OPTIONAL_RE = re.compile(r"^(?:Optional\[(.+)\]|(.+?)\s*\|\s*None|None\s*\|\s*(.+))$")
@@ -152,14 +157,19 @@ def json_type(annotation: str | None) -> dict:
     return {"type": "object", "description": f"{ann} (structure not inferred -- review)"}
 
 
-def input_schema(params: list[Param]) -> dict:
+def input_schema(params: list[Param], path: str | None = None) -> dict:
     props: dict[str, dict] = {}
     required: list[str] = []
     for p in params:
         if p.name.startswith(("...", "{")):
             continue
         schema = json_type(p.type)
-        where = _LOCATION_TEXT.get(p.location or "", "")
+        in_path = f"{{{p.name}}}" in (path or "")
+        location = p.location or ("path" if in_path else "")
+        if location == "path" and in_path and schema["type"] in {"object", "array"}:
+            # The URL needs this value and carries it as text, whatever its type.
+            schema = {"type": "string", "description": p.type}
+        where = _LOCATION_TEXT.get(location, "")
         schema["description"] = "; ".join(x for x in (schema.get("description"), where) if x)
         if not schema["description"]:
             del schema["description"]
@@ -250,7 +260,7 @@ def propose_tools(analysis: Analysis) -> list[ToolProposal]:
                 exposable=exposable,
                 method=flow.method,
                 path=flow.path,
-                input_schema=input_schema(entry.params if entry else []),
+                input_schema=input_schema(entry.params if entry else [], flow.path),
                 notes=notes,
             )
         )
