@@ -730,3 +730,19 @@ def test_missing_tree_sitter_elixir_is_safe(monkeypatch):
     assert all(not isinstance(analyzer, elixir.ElixirAnalyzer) for analyzer in default_analyzers())
     with pytest.raises(RuntimeError, match="tree-sitter-elixir is not installed"):
         elixir.ElixirAnalyzer()
+
+
+@pytest.mark.skipif(
+    not elixir.available(), reason="tree-sitter-elixir optional dependency is not installed"
+)
+def test_select_into_a_table_is_a_write(tmp_path):
+    source = SourceFile(tmp_path / "backup.ex", "backup.ex", "elixir")
+    result = elixir.ElixirAnalyzer().analyze(
+        source,
+        '''defmodule Backup do
+  def copy, do: Repo.query("SELECT * INTO backup FROM orders")
+  def list, do: Repo.query("SELECT * FROM orders")
+end
+''',
+    )
+    assert [e.op for f in result.module.functions for e in f.side_effects] == ["write", "read"]

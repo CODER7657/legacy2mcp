@@ -60,6 +60,100 @@ def test_prose_starting_with_with_is_not_sql(text):
     assert sql_effect(text) is None
 
 
+@pytest.mark.parametrize("text", ["", ";", " ; ;", "; charset=utf-8", "text/html; charset=utf-8"])
+def test_text_with_semicolons_that_is_not_sql(text):
+    assert sql_effect(text) is None
+
+
+def test_explain_analyze_with_nothing_after_it():
+    assert sql_effect("EXPLAIN ANALYZE") == ("read", "EXPLAIN", "EXPLAIN")
+
+
+@pytest.mark.parametrize("sql, expected", [
+    ("EXPLAIN ANALYZE DELETE FROM orders", ("write", "orders", "DELETE")),
+    ("explain analyze verbose update orders set paid = 1", ("write", "orders", "UPDATE")),
+    ("EXPLAIN (ANALYZE, BUFFERS) DELETE FROM orders", ("write", "orders", "DELETE")),
+    ("EXPLAIN ANALYZE WITH s AS (SELECT 1) DELETE FROM orders", ("write", "orders", "DELETE")),
+    # without ANALYZE the statement is planned, not run
+    ("EXPLAIN DELETE FROM orders", ("read", "orders", "EXPLAIN")),
+    ("EXPLAIN (ANALYZE FALSE, COSTS) DELETE FROM orders", ("read", "orders", "EXPLAIN")),
+    ("EXPLAIN QUERY PLAN DELETE FROM orders", ("read", "orders", "EXPLAIN")),
+    ("EXPLAIN ANALYZE SELECT * FROM orders", ("read", "orders", "EXPLAIN")),
+])
+def test_explain_is_a_write_only_when_it_runs_one(sql, expected):
+    assert sql_effect(sql) == expected
+
+
+@pytest.mark.parametrize("sql, expected", [
+    ("SELECT * INTO backup FROM orders", ("write", "backup", "SELECT INTO")),
+    ("SELECT * INTO [dbo.backup] FROM orders", ("write", "dbo.backup", "SELECT INTO")),
+    ('SELECT * INTO "backup" FROM orders', ("write", "backup", "SELECT INTO")),
+    ("SELECT max(id) INTO UNLOGGED TABLE backup FROM orders", ("write", "backup", "SELECT INTO")),
+    ("SELECT * INTO {name} FROM orders", ("write", "SELECT INTO", "SELECT INTO")),
+    ("WITH s AS (SELECT id FROM orders) SELECT * INTO backup FROM s", ("write", "backup", "SELECT INTO")),
+    ("SELECT * INTO OUTFILE '/tmp/x' FROM orders", ("write", "OUTFILE", "SELECT INTO")),
+    ("SELECT * FROM orders INTO OUTFILE '/tmp/x'", ("write", "OUTFILE", "SELECT INTO")),
+])
+def test_select_into_a_table_or_file_is_a_write(sql, expected):
+    assert sql_effect(sql) == expected
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT * INTO #recent FROM orders",
+    "SELECT * INTO TEMP recent FROM orders",
+    "SELECT id INTO @last FROM orders",
+    "SELECT id, total INTO a, b FROM orders",
+    "SELECT 'moved INTO backup FROM x' FROM orders",
+    "SELECT id FROM orders -- INTO backup FROM x",
+    "Select items into cart",
+])
+def test_other_uses_of_into_stay_read_only(sql):
+    assert sql_effect(sql)[0] == "read"
+
+
+@pytest.mark.parametrize("sql, expected", [
+    ("SELECT 1; DELETE FROM orders", ("write", "orders", "DELETE")),
+    ("SELECT id FROM src; /* purge */ DELETE FROM orders;", ("write", "orders", "DELETE")),
+    ("WITH s AS (SELECT 1) SELECT * FROM s; DROP TABLE orders", ("write", "orders", "DROP")),
+    ("INSERT INTO audit VALUES (1); DELETE FROM orders", ("write", "orders", "DELETE")),
+    ("DELETE FROM orders; INSERT INTO audit VALUES (1)", ("write", "orders", "DELETE")),
+    ("SELECT id FROM orders;", ("read", "orders", "SELECT")),
+    ("SELECT id FROM orders; SELECT id FROM users", ("read", "orders", "SELECT")),
+    ("SELECT id FROM orders WHERE note = '; DELETE FROM x'", ("read", "orders", "SELECT")),
+    ("SELECT id FROM orders -- ; DELETE FROM x", ("read", "orders", "SELECT")),
+    ("SELECT begin FROM orders; DELETE FROM orders", ("write", "orders", "DELETE")),
+    # the DELETE is the trigger's body, not something this string runs
+    ("CREATE TRIGGER t AFTER INSERT ON a BEGIN SELECT 1; DELETE FROM b; END", ("write", "b", "CREATE")),
+])
+def test_the_most_dangerous_of_several_statements_is_reported(sql, expected):
+    assert sql_effect(sql) == expected
+
+
+@pytest.mark.parametrize("sql", [
+    "EXPLAIN ANALYZE DELETE FROM orders",
+    "SELECT * INTO backup FROM orders",
+    "SELECT 1; DELETE FROM orders",
+])
+def test_a_route_with_a_hidden_write_is_not_exposed_by_default(tmp_path, sql):
+    repo = tmp_path / "repo"
+    repo.mkdir()
+    (repo / "app.py").write_text(textwrap.dedent(f"""
+        from flask import Flask
+
+        app = Flask(__name__)
+
+        @app.get("/run")
+        def run():
+            conn.execute("{sql}")
+    """), encoding="utf-8")
+    out = tmp_path / "out"
+    assert main(["analyze", str(repo), "--no-ai", "--out", str(out)]) in (None, 0)
+
+    analysis = json.loads((out / "analysis.json").read_text(encoding="utf-8"))
+    assert [f["risk"] for f in analysis["flows"]] != ["read_only"]
+    assert not any(t["include"] for t in analysis["tools"])
+
+
 def test_a_route_that_deletes_through_a_cte_is_not_exposed_by_default(tmp_path):
     repo = tmp_path / "repo"
     repo.mkdir()

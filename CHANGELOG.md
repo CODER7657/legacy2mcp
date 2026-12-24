@@ -48,6 +48,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   re-export selections after re-running `analyze`.
 
 ### Fixed
+- **`analyze` reports more SQL writes that start with a read keyword** (#342):
+  `EXPLAIN ANALYZE` of a write, `SELECT ... INTO` a table or file, and a string
+  with several statements, such as `SELECT 1; DELETE FROM orders`, are no longer
+  read-only, so their tools start unselected. For several statements the most
+  dangerous one is reported. `EXPLAIN` without `ANALYZE` and `SELECT ... INTO` a
+  variable or temporary table are still reads.
 - **`analyze` no longer reports SQL that writes through a `WITH` clause as
   read-only** (#333): `WITH ... DELETE`/`INSERT`/`UPDATE`/`MERGE`, and a
   PostgreSQL CTE that itself writes, are now database writes on the table they

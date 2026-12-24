@@ -5,7 +5,7 @@ from __future__ import annotations
 import re
 
 from legacy2mcp.analysis.analyzers.base import FileResult
-from legacy2mcp.analysis.analyzers.common import sql_code, sql_statement_verb
+from legacy2mcp.analysis.analyzers.common import sql_code, sql_select_into, sql_statement_verb
 from legacy2mcp.analysis.model import EntryPoint, Function, Module, Param, SideEffect
 from legacy2mcp.analysis.walk import SourceFile
 
@@ -154,7 +154,9 @@ def _sql_verb(node) -> str:
     )
     if sql is None:
         return ""
-    return sql_statement_verb(sql_code(sql))[0]
+    code = sql_code(sql)
+    verb = sql_statement_verb(code)[0]
+    return "SELECT INTO" if verb == "SELECT" and sql_select_into(code) >= 0 else verb
 
 
 def _sql_effect(callee: str, node) -> SideEffect:
@@ -163,7 +165,7 @@ def _sql_effect(callee: str, node) -> SideEffect:
         "read"
         if verb == "SELECT"
         else "write"
-        if verb in {"INSERT", "UPDATE", "DELETE"}
+        if verb in {"INSERT", "UPDATE", "DELETE", "SELECT INTO"}
         else "unknown"
     )
     return SideEffect("db", op, callee, node.start_point[0] + 1, detail=verb, verb=verb)
