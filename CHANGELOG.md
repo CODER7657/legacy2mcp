@@ -50,6 +50,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   closing balance comes back with `balance_check.ok: false` and the difference.
   Account numbers and IBANs are masked in all output. The parser has no
   dependencies, and nothing can write or send.
+- **Read-only ISO 8583 decoder adapter** (#115): `type: iso8583` exposes one
+  `<id>_decode_message` tool over explicitly allowlisted local spec files.
+  Decodes hex captures with optional `2byte_binary` or `4digit_ascii` length
+  prefixes, masks PAN/track/PIN/EMV and spec-marked sensitive fields, and has
+  no network or send path. `decode_message` declares `audit_log_arguments` so
+  the audit log keeps only the allowlisted spec name and redacts the capture;
+  `pyiso8583` is a lazy `legacy2mcp[iso8583]` extra.
 
 ### Changed
 - **`analyze` applies Flask `register_blueprint()` prefixes** (#338): a route on a
@@ -77,6 +84,20 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   read-only, so their tools start unselected. For several statements the most
   dangerous one is reported. `EXPLAIN` without `ANALYZE` and `SELECT ... INTO` a
   variable or temporary table are still reads.
+- **SOAP operations with restricted simple types can be called**: a field whose
+  type is an `xsd:enumeration`, or another restriction of a supported builtin, was
+  described as an object, so every value was refused, and an operation that
+  requires one couldn't be called at all. It now gets the JSON type of its base,
+  with the allowed values as `enum`. `xsd:list` becomes an array and `xsd:union`
+  the types it allows. A type the WSDL happens to call `Name` or `Date` is no
+  longer taken for the builtin. Other facets, such as `pattern` and `maxLength`,
+  are still left to the service.
+- **`analyze` treats protocol-relative outbound URLs (`//host/path`) as
+  external** (#346): an outbound HTTP write to `//host/path` is now a high-risk
+  external call attributed to the parsed host in the data-access graph, instead
+  of a low-risk call to the app's own API (`http:self`). A malformed or
+  credential-bearing authority falls back to `http:external`, so URL userinfo
+  never reaches the graph.
 - **`analyze` no longer reports SQL that writes through a `WITH` clause as
   read-only** (#333): `WITH ... DELETE`/`INSERT`/`UPDATE`/`MERGE`, and a
   PostgreSQL CTE that itself writes, are now database writes on the table they

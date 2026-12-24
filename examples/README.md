@@ -256,3 +256,22 @@ The SAP adapter needs SAP's NW RFC SDK and a user-provided module exposing the
 `pyrfc.Connection` API. It has not yet been tested against a live SAP system.
 See [the configuration guide](../docs/configuration.md#sap-rfc--bapi) before
 using the template.
+
+## ISO 8583
+
+| File | What it shows |
+|------|---------------|
+| [`iso8583/config.template.yaml`](iso8583/config.template.yaml) | **Read-only decoder template**: an allowlisted local spec, message/spec size limits, sensitive-field masking, and audit logging; no network or send path |
+| [`iso8583/sample_message.hex`](iso8583/sample_message.hex) | Synthetic ISO 8583 capture for the decoder |
+| [`iso8583/specs/synthetic_spec.json`](iso8583/specs/synthetic_spec.json) | Synthetic offline field table; not a real scheme profile |
+
+The spec and capture are synthetic; no real ISO 8583 switch was tested. The
+relative spec path in the template resolves against the config file's folder.
+
+```bash
+pip install "legacy2mcp[iso8583]"
+legacy2mcp inspect --config examples/iso8583/config.template.yaml
+```
+
+See [the configuration guide](../docs/configuration.md#decode-captured-iso-8583-messages)
+for the spec format and masking rules.
