@@ -1,0 +1,135 @@
+{
+  "description": "Synthetic offline ISO 8583 spec for adapter tests; not a real scheme profile.",
+  "length_prefix": "none",
+  "sensitive_fields": [
+    "48"
+  ],
+  "iso8583": {
+    "h": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 0,
+      "desc": "Message Header"
+    },
+    "p": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 16,
+      "desc": "Bitmap, Primary"
+    },
+    "t": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 4,
+      "desc": "Message Type"
+    },
+    "1": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 16,
+      "desc": "Bitmap, Secondary"
+    },
+    "2": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 2,
+      "max_len": 19,
+      "desc": "Primary Account Number (PAN)"
+    },
+    "3": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 6,
+      "desc": "Processing Code"
+    },
+    "4": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 12,
+      "desc": "Amount, Transaction"
+    },
+    "7": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 10,
+      "desc": "Transmission Date and Time"
+    },
+    "11": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 6,
+      "desc": "System Trace Audit Number"
+    },
+    "12": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 6,
+      "desc": "Time, Local Transaction"
+    },
+    "35": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 2,
+      "max_len": 37,
+      "desc": "Track 2 Data"
+    },
+    "36": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 3,
+      "max_len": 104,
+      "desc": "Track 3 Data"
+    },
+    "39": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 2,
+      "desc": "Response Code"
+    },
+    "45": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 2,
+      "max_len": 76,
+      "desc": "Track 1 Data"
+    },
+    "48": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 3,
+      "max_len": 999,
+      "desc": "Additional Data - Private"
+    },
+    "52": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 0,
+      "max_len": 16,
+      "desc": "PIN"
+    },
+    "55": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 3,
+      "max_len": 510,
+      "desc": "ICC data"
+    },
+    "56": {
+      "data_enc": "ascii",
+      "len_enc": "ascii",
+      "len_type": 3,
+      "max_len": 999,
+      "desc": "Reserved ISO"
+    }
+  }
+}

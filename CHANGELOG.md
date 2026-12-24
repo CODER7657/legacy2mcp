@@ -35,6 +35,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   closing balance comes back with `balance_check.ok: false` and the difference.
   Account numbers and IBANs are masked in all output. The parser has no
   dependencies, and nothing can write or send.
+- **Read-only ISO 8583 decoder adapter** (#115): `type: iso8583` exposes one
+  `<id>_decode_message` tool over explicitly allowlisted local spec files.
+  Decodes hex captures with optional `2byte_binary` or `4digit_ascii` length
+  prefixes, masks PAN/track/PIN/EMV and spec-marked sensitive fields, and has
+  no network or send path. `decode_message` declares `audit_log_arguments` so
+  the audit log keeps only the allowlisted spec name and redacts the capture;
+  `pyiso8583` is a lazy `legacy2mcp[iso8583]` extra.
 
 ### Changed
 - **`analyze` applies Flask `register_blueprint()` prefixes** (#338): a route on a

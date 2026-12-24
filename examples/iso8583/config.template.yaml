@@ -1,0 +1,42 @@
+# ---------------------------------------------------------------------------
+# Read-only ISO 8583 capture decoder.
+#
+#   pip install "legacy2mcp[iso8583]"
+#   legacy2mcp inspect --config config.yaml   # dry-run: list the tool
+#   legacy2mcp run     --config config.yaml   # start the MCP server
+#
+# No network path and no send tool exist. Specs are local files explicitly
+# allowlisted here; the model can only choose one of these names.
+# ---------------------------------------------------------------------------
+
+server:
+  name: legacy-mcp
+
+adapters:
+  - id: iso
+    type: iso8583
+    enabled: true
+    config:
+      # Read-only decoder; writes are not implemented and no write tool exists.
+      allow_write_operations: false
+
+      # Raw capture bytes accepted by decode_message. Hex input is twice this
+      # length; the input schema enforces the bound.
+      max_message_bytes: 4096
+
+      # Local spec file size limit, checked before JSON parsing.
+      max_spec_bytes: 1048576
+
+      # Extra conflict-free field numbers to mask. This only extends the
+      # built-in set (2, 35, 36, 45, 52, 55) and the spec file's list.
+      sensitive_fields: []
+
+      specs:
+        - name: synthetic
+          path: ./specs/synthetic_spec.json
+          description: Synthetic offline example spec; not a real scheme profile.
+
+security:
+  audit:
+    enabled: true
+    path: ./legacy2mcp-audit.log

@@ -946,6 +946,80 @@ string value, each hash value, and each list or set element is cut at
 most `max_items` fields (alphabetically first) and reports the total in
 `count`; `HGETALL` still pulls the whole hash server-side before that slice.
 
+## Decode captured ISO 8583 messages
+
+```bash
+pip install "legacy2mcp[iso8583]"   # adds pyiso8583
+```
+
+```yaml
+# config.yaml
+adapters:
+  - id: iso
+    type: iso8583
+    config:
+      allow_write_operations: false   # no write tools exist
+      max_message_bytes: 4096         # raw capture bound
+      max_spec_bytes: 1048576         # local spec file bound
+      sensitive_fields: []            # optional extra field numbers to mask
+      specs:
+        - name: synthetic
+          path: ./specs/synthetic_spec.json
+          description: Synthetic offline example spec.
+```
+
+The adapter exposes one read-only tool, `<adapter_id>_decode_message`, with
+`spec` (one of the configured names) and `message_hex` as its only arguments.
+It has no network client and no send path; `pyiso8583` is imported lazily when
+the tool is called. See [`examples/iso8583`](../examples/iso8583) for a complete
+offline example. The example spec and test fixtures are synthetic; no real
+ISO 8583 switch was tested.
+
+**Spec file format.** Each allowlisted spec is a local JSON file:
+
+```json
+{
+  "description": "Synthetic offline spec; not a real scheme profile.",
+  "length_prefix": "none",
+  "sensitive_fields": ["48"],
+  "iso8583": {
+    "h": {"data_enc": "ascii", "len_enc": "ascii", "len_type": 0, "max_len": 0},
+    "p": {"data_enc": "ascii", "len_enc": "ascii", "len_type": 0, "max_len": 16},
+    "t": {"data_enc": "ascii", "len_enc": "ascii", "len_type": 0, "max_len": 4},
+    "2": {"data_enc": "ascii", "len_enc": "ascii", "len_type": 2, "max_len": 19}
+  }
+}
+```
+
+`iso8583` is a pyiso8583 field table (`h`, `p`, `t` are required). A bare
+pyiso8583 table or a `"spec"` wrapper is accepted too. `length_prefix` can be
+`none`, `2byte_binary` (two-byte big-endian length before the message) or
+`4digit_ascii` (four ASCII decimal digits). `sensitive_fields` lists extra
+field numbers defined by that spec. Specs are read and validated when the
+adapter is built; paths must be local files, never URLs. A relative spec path
+resolves against the config file's folder, like the gRPC descriptor set.
+
+**Masking.** Field numbers `2` (PAN), `35`/`36`/`45` (track data), `52` (PIN
+block) and `55` (EMV/ICC data) are always masked. PAN and track fields keep only
+their last four characters; other sensitive fields are fully masked. The spec
+file can add sensitive fields, and `sensitive_fields` in config can add more;
+config cannot remove the built-in or spec-file entries. `message_hex` is not
+written to the audit log: `decode_message` declares
+`audit_log_arguments: ["spec"]`, so the server logs the spec name and redacts
+other argument values. Decoder errors report only the field, position and safe
+error message.
+
+| Key | Default | Meaning |
+|---|---|---|
+| `adapters[].config.allow_write_operations` | `false` | reserved; no write tools are implemented |
+| `adapters[].config.timeout_seconds` | `5` | adapter convention; no network calls are made |
+| `adapters[].config.max_message_bytes` | `4096` | raw capture bytes accepted by the decoder |
+| `adapters[].config.max_spec_bytes` | `1048576` | maximum local spec file size |
+| `adapters[].config.sensitive_fields` | `[]` | extra field numbers to mask; only extends the built-in/spec lists |
+| `adapters[].config.specs[].name` | — | spec name exposed in the tool's `spec` enum |
+| `adapters[].config.specs[].path` | — | local JSON spec file path; a relative path resolves against the config file's folder |
+| `adapters[].config.specs[].description` | empty | fallback description when the spec file has none |
+
 ## Point it at a MongoDB database
 
 ```bash
@@ -1564,7 +1638,7 @@ Rhapsody, Cloverleaf or any other). See
 | `server.path` | `/mcp` | `http` only: the MCP endpoint's path |
 | `server.token_env` | — | `http` only: the environment variable holding the bearer token callers must send |
 | `adapters[].id` | — | prefix for this adapter's tool names |
-| `adapters[].type` | — | `soap`, `db`, `rest`, `queue` (RabbitMQ, IBM MQ, Kafka or SQS), `jms`, `graphql`, `sap_rfc`, `elasticsearch`, `redis`, `cassandra`, `edi`, `mongodb`, `mqtt`, `hl7`, `swift_mt`, or `grpc` |
+| `adapters[].type` | — | `soap`, `db`, `rest`, `queue` (RabbitMQ, IBM MQ, Kafka or SQS), `jms`, `graphql`, `sap_rfc`, `elasticsearch`, `redis`, `cassandra`, `edi`, `mongodb`, `mqtt`, `hl7`, `swift_mt`, `grpc`, or `iso8583` |
 | `adapters[].authorization` | unset | allow/deny tool patterns and per-role patterns (see [Authorization](#authorization)) |
 | `authorization` | unset | caller roles (see [Authorization](#authorization)) |
 
