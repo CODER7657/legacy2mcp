@@ -476,13 +476,18 @@ def _serve_demo(
     app = Legacy2McpApp(app_config)
     try:
         server = webui.start_server(app, host=host, port=port)
+    except ValueError as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        app.close()
+        sys.exit(1)
     except OSError as exc:
         print(f"error: couldn't bind {host}:{port} ({exc}). Try a different --port.", file=sys.stderr)
         app.close()
         sys.exit(1)
 
     base_url = f"http://{server.server_address[0]}:{server.server_address[1]}"
-    out_path = generate.write_config(chat_out, webui.render_page(base_url))
+    # The saved page carries this session's token; it stops working when the server stops.
+    out_path = generate.write_config(chat_out, webui.render_page(base_url, server.chat_token))
     print(f"Wrote {out_path} -- a standalone chat page pointing at {base_url}.", file=sys.stderr)
     print("This command has to keep running for that page to work (Ctrl+C to stop).", file=sys.stderr)
 
@@ -1056,7 +1061,7 @@ def main(argv: list[str] | None = None) -> None:
     )
     discover_parser.add_argument("--no-write-config", action="store_true", help="Don't write a config.yaml at all.")
     discover_parser.add_argument("--chat-out", default="./chat.html", help="Where to save the standalone chat page.")
-    discover_parser.add_argument("--host", default="127.0.0.1", help="Host to bind the local demo server to.")
+    discover_parser.add_argument("--host", default="127.0.0.1", help="Loopback host to bind the local demo server to (127.0.0.1 or localhost only).")
     discover_parser.add_argument("--port", type=int, default=8787, help="Port to bind the local demo server to.")
     discover_parser.add_argument(
         "--no-open", action="store_true", help="Don't open chat.html in a browser automatically."
@@ -1163,7 +1168,7 @@ def main(argv: list[str] | None = None) -> None:
     demo_parser.add_argument(
         "--no-write-config", action="store_true", help="--from-contract only: don't write a config.yaml at all."
     )
-    demo_parser.add_argument("--host", default="127.0.0.1", help="Host to bind the local server to.")
+    demo_parser.add_argument("--host", default="127.0.0.1", help="Loopback host to bind the local server to (127.0.0.1 or localhost only).")
     demo_parser.add_argument("--port", type=int, default=8787, help="Port to bind the local server to.")
     demo_parser.add_argument("--no-open", action="store_true", help="Don't open chat.html in a browser automatically.")
     demo_parser.set_defaults(func=_cmd_demo)

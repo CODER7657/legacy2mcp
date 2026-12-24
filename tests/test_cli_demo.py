@@ -51,6 +51,17 @@ def test_demo_from_contract_starts_server_and_writes_chat_html(tmp_path, monkeyp
     text = out_path.read_text()
     assert "const API_BASE = 'http://127.0.0.1:" in text
     assert len(served) == 1
+    assert f"const TOKEN = '{served[0].chat_token}';" in text  # the saved page can call its server
+
+
+def test_demo_refuses_a_non_loopback_host(tmp_path, capsys):
+    contract_path = tmp_path / "contract.yaml"
+    _write_contract_yaml(contract_path)
+    with pytest.raises(SystemExit):
+        _cmd_demo(_args(from_contract=str(contract_path), out=str(tmp_path / "chat.html"),
+                        write_config=str(tmp_path / "config.yaml"), host="0.0.0.0"))
+    assert "loopback" in capsys.readouterr().err
+    assert not (tmp_path / "chat.html").exists()
 
 
 def test_demo_from_contract_also_writes_a_runnable_config(tmp_path, monkeypatch):

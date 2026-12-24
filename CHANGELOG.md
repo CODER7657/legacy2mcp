@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Security
+- **The local test chat is locked to this machine and session.** The chat that
+  `init` and `demo` open runs real tools, so it now binds only a loopback
+  address, answers only requests addressed to localhost (no DNS rebinding),
+  wants a random per-session token on every call, refuses cross-site requests
+  and non-JSON bodies, and offers only read-only tools the stdio role may see.
+  `--host` accepts loopback addresses only; to serve other machines, use
+  `legacy2mcp run` with `server.transport: http` and a bearer token.
+- **`init --github-url` clones more safely.** Only `https://` and ssh URLs are
+  accepted and they are passed after `--`, so a URL can't become a git option,
+  and other git transports are disabled. The `--github-token-env` token is sent
+  as an HTTP header scoped to the repo's host instead of inside the clone URL,
+  so it no longer shows in the process list, the cloned `.git/config` or errors.
+  Plain `http://` and local paths are refused; use `--local-path` for a checkout.
+
 ### Added
 - **More email SDKs in the Python analyzer** (#329): Amazon SES through boto3
   (`send_raw_email`, `send_templated_email` and the bulk sends, besides
