@@ -62,6 +62,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   read-only, so their tools start unselected. For several statements the most
   dangerous one is reported. `EXPLAIN` without `ANALYZE` and `SELECT ... INTO` a
   variable or temporary table are still reads.
+- **SOAP operations with restricted simple types can be called**: a field whose
+  type is an `xsd:enumeration`, or another restriction of a supported builtin, was
+  described as an object, so every value was refused, and an operation that
+  requires one couldn't be called at all. It now gets the JSON type of its base,
+  with the allowed values as `enum`. `xsd:list` becomes an array and `xsd:union`
+  the types it allows. A type the WSDL happens to call `Name` or `Date` is no
+  longer taken for the builtin. Other facets, such as `pattern` and `maxLength`,
+  are still left to the service.
 - **`analyze` no longer reports SQL that writes through a `WITH` clause as
   read-only** (#333): `WITH ... DELETE`/`INSERT`/`UPDATE`/`MERGE`, and a
   PostgreSQL CTE that itself writes, are now database writes on the table they
