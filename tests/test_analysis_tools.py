@@ -119,7 +119,7 @@ def test_non_http_flows_get_no_tools_and_any_method_is_not_exposable(tmp_path):
 
 
 def test_placeholder_marker_strip_matches_the_regex():
-    # F4: the linear strip removes exactly what `<[^>]*>` removes -- every
+    # The linear strip removes exactly what `<[^>]*>` removes -- every
     # string of length 0-5 over a 9-character alphabet (66,430 strings) and
     # 2,000 pseudo-random longer ones agree -- and a long `<` run without
     # `>` (which made the regex x4-per-doubling quadratic) is linear and

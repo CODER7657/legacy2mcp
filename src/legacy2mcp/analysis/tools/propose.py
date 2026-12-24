@@ -1,6 +1,6 @@
 """
 Offline MCP tool proposals: one per HTTP flow, built from the route's
-params and the flow's risk. AI enrichment (M5) may rewrite names and
+params and the flow's risk. AI enrichment may rewrite names and
 descriptions; it never flips `safe`, and writes always start excluded.
 """
 
@@ -23,7 +23,7 @@ _OPTIONAL_RE = re.compile(r"^(?:Optional\[(.+)\]|(.+?)\s*\|\s*None|None\s*\|\s*(
 _LOCATION_TEXT = {"path": "URL path parameter", "query": "query-string parameter", "body": "request body field",
                   "form": "form field", "header": "HTTP header", "cookie": "HTTP cookie"}
 # A path parameter that is not concrete: `{id?}` optional or `{rest...}`
-# tailcard (Task 4's [D Q2] -- either analyzer's spelling). The `:` is
+# tailcard (either analyzer's spelling). The `:` is
 # excluded so a Spring regex constraint (`/items/{id:\d+?}`) keeps its
 # concrete path. `generate` can't wire a URL template with an elidable
 # segment without review, so such a path is never exposable.

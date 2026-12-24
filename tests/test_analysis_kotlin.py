@@ -31,7 +31,7 @@ pytestmark = pytest.mark.skipif(not kotlin.available(), reason="tree-sitter-kotl
 
 
 def _analyze(rel: str, code: str):
-    # The plan's snippets open with `'''\n` but their line assertions count the
+    # The test snippets open with `'''\n` but their line assertions count the
     # first content line as line 1, so drop the leading blank lines after dedent.
     analyzer = kotlin.KotlinAnalyzer()
     text = textwrap.dedent(code).lstrip("\n")
@@ -511,7 +511,7 @@ def test_http_mail_payment_queue_effects():
 
 
 def test_fully_qualified_stripe_local_is_a_payment():
-    # Round-1 item 7c: a local typed with the fully-qualified Stripe class
+    # A local typed with the fully-qualified Stripe class
     # resolves the same payment effect as the imported spelling.
     result = _analyze("Pay.kt", '''
         package com.shop
@@ -648,7 +648,7 @@ def test_aliased_mapping_annotation_is_a_route():
 
 def test_qualified_annotation_is_not_shadowed_by_alias():
     # A qualified annotation keeps its own last segment: an alias of the same
-    # short name (`import bar.Baz as GetMapping`) cannot steal it (item 18).
+    # short name (`import bar.Baz as GetMapping`) cannot steal it.
     result = _analyze("Q.kt", '''
         package com.shop
         import bar.Baz as GetMapping
@@ -718,7 +718,7 @@ def test_aliased_class_level_annotations_propagate():
 
 def test_aliased_request_param_keeps_its_location():
     # `_params_of` resolves written annotation names through the imports, so
-    # an aliased `@RequestParam` binds like the plain one (item 30).
+    # an aliased `@RequestParam` binds like the plain one.
     result = _analyze("AliasParam.kt", '''
         package com.shop
         import org.springframework.web.bind.annotation.GetMapping
@@ -789,7 +789,7 @@ class BController {
     assert [e.name for e in result.entry_points] == ["GET /ok"]
 
 
-def test_guard_ignores_class_level_mapping():                           # Review Focus 5
+def test_guard_ignores_class_level_mapping():
     code = '''package com.shop
 import org.springframework.web.bind.annotation.*
 @RestController
@@ -804,7 +804,7 @@ class CController {
     assert entry_marker_lines(code) == [6]
 
 
-def test_replacement_characters_do_not_crash():                          # Review Focus 3
+def test_replacement_characters_do_not_crash():
     result = _analyze("D.kt", "package com.shop\nclass D {\n    fun \ufffd() = 1\n    fun ok() = 2\n}\n")
     assert result.module.parse_error is not None
     assert "D.ok" in [f.qualname for f in result.module.functions]
@@ -878,7 +878,7 @@ def test_ktor_shop_fixture_parses_clean_and_is_tagged():
 
 
 def test_ktor_shop_entry_inventory_and_inputs():
-    # The plan's Task 9 table, in the pipeline's public order (sorted by path, then method):
+    # The expected entries, in the pipeline's public order (sorted by path, then method):
     #   GET /<LEGACY_ORDERS>      a path read from a constant: a dynamic path, report-only
     #   GET /admin/users          route("/admin") { adminRoutes() } expands the same-file fun Route.adminRoutes();
     #                            line 108 is the verb's own line, not the call site (line 75)
@@ -886,8 +886,8 @@ def test_ktor_shop_entry_inventory_and_inputs():
     #   GET /orders               ends with .describe { parameters { query("q") { … } } }: that lambda is not
     #                            walked, so there are still eleven entries and GET /orders keeps only its own input
     #   GET /ping                 route("/ping", HttpMethod.Get) { handle { … } }
-    #   ANY /status/{code}       method(method) with a loop variable [D Q7]
-    #   QUERY /search             [D Q5]
+    #   ANY /status/{code}       method(method) with a loop variable
+    #   QUERY /search
     analysis = run_analysis(KTOR_SHOP)
     assert [
         (e.name, e.file, e.line, e.method, e.path, e.middleware) for e in analysis.entry_points
@@ -1164,7 +1164,7 @@ def test_companions_within_the_cap_are_fully_read():
 
 def test_deep_nesting_stays_linear():
     # A file of 8,000 nested classes must not cost quadratic time or memory
-    # in the qualified names (item 15): the analyzer caps nesting at 64
+    # in the qualified names: the analyzer caps nesting at 64
     # levels, so the bounds hold for any N of this shape.
     import time
     import tracemalloc
@@ -1185,7 +1185,7 @@ def test_deep_nesting_stays_linear():
 def test_nesting_cap_boundary_is_pinned():
     # 63 enclosing classes: the innermost function sits exactly at the cap
     # and is recorded; 64: it sits one below and is not, with the cap note.
-    # No behavior change -- the exact boundary is pinned (item 45).
+    # No behavior change -- the exact boundary is pinned.
     for depth, recorded in ((63, True), (64, False)):
         code = "package p\n" + "class C {\n" * depth + "fun f() {}\n" + "}\n" * depth
         result = _analyze("Deep.kt", code)
@@ -1580,7 +1580,7 @@ def test_request_mapping_repeated_and_unknown_methods():
 
 
 def test_unknown_method_enum_token_is_not_a_verb():
-    # Whole-token match: `GET2` must not yield `GET` (item 20); a list with no
+    # Whole-token match: `GET2` must not yield `GET`; a list with no
     # known value falls back to ANY.
     result = _analyze("M.kt", '''
         package com.shop
@@ -1610,7 +1610,7 @@ def test_comment_inside_method_list_contributes_nothing():
 
 def test_string_literal_in_method_list_is_not_an_enum_reference():
     # `method = ["RequestMethod.GET"]` is a string, not an enum reference
-    # (item 42): the verb scan sees code tokens only, so no GET is invented
+    # (the verb scan sees code tokens only, so no GET is invented
     # and a list holding none falls back to ANY.
     result = _analyze("M.kt", '''
         package com.shop
@@ -1626,7 +1626,7 @@ def test_string_literal_in_method_list_is_not_an_enum_reference():
 
 def test_whitespace_around_dot_in_method_list_still_matches():
     # A comment between `RequestMethod` and `GET` leaves whitespace behind
-    # (item 42): the verb scan allows whitespace around the `.` so the real
+    # (the verb scan allows whitespace around the `.` so the real
     # enum reference is not lost.
     result = _analyze("M.kt", '''
         package com.shop
@@ -1709,7 +1709,7 @@ def test_bare_generic_call_without_import_is_recorded_as_written():
 def test_generic_call_sql_argument_is_classified():
     # The recovered call reads its argument from the bare parenthesized
     # expression the mis-parse leaves behind, so a SQL-shaped string argument
-    # yields the same effect as the plain call (item 32).
+    # yields the same effect as the plain call.
     result = _analyze("Sql.kt", '''
         package com.shop
         class Svc(private val sqlRunner: SqlRunner) {
@@ -1725,7 +1725,7 @@ def test_generic_call_sql_argument_is_classified():
 def test_real_comparison_is_not_a_generic_call():
     # The right operand of `>` must be a parenthesized expression for the
     # comparison-shaped mis-parse to count as a generic call; `item.remove
-    # < x > y` is a real comparison and records nothing (item 17).
+    # < x > y` is a real comparison and records nothing.
     result = _analyze("Cmp.kt", '''
         package com.shop
         class C(private val item: Item) {
@@ -1782,7 +1782,7 @@ def test_call_result_as_receiver_does_not_crash():
 def test_nested_block_comment_in_receiver_still_resolves():
     # Kotlin block comments nest: one left-to-right scan strips every
     # level, so the receiver keeps its identifier path and the effect
-    # survives (item 19).
+    # survives.
     result = _analyze("N.kt", '''
         package com.shop
         class C(private val orders: OrderRepository) {
@@ -1796,7 +1796,7 @@ def test_nested_block_comment_in_receiver_still_resolves():
 
 
 def test_line_comment_rule_spares_strings_in_a_receiver():
-    # `//` inside a string literal is not a comment (item 29): the receiver
+    # `//` inside a string literal is not a comment: the receiver
     # keeps its URL and the call is recorded whole.
     result = _analyze("Cache.kt", '''
         package com.shop
@@ -1810,7 +1810,7 @@ def test_line_comment_rule_spares_strings_in_a_receiver():
 
 
 def test_block_comment_inside_a_string_in_a_receiver_is_kept():
-    # `/* … */` inside a string literal is literal text, like `//` (item 42):
+    # `/* … */` inside a string literal is literal text, like `//`:
     # the receiver keeps the string contents whole.
     result = _analyze("Cache.kt", '''
         package com.shop
@@ -1825,7 +1825,7 @@ def test_block_comment_inside_a_string_in_a_receiver_is_kept():
 
 def test_call_result_after_this_is_not_a_member_lookup():
     # A receiver containing `(` is a call result: recorded as written, with no
-    # property lookup of `build()` on the class chain (item 19).
+    # property lookup of `build()` on the class chain.
     result = _analyze("B.kt", '''
         package com.shop
         class C(private val build: OrderRepository, private val orders: OrderRepository) {
@@ -1864,8 +1864,8 @@ def test_long_call_chain_is_linear():
 def test_receiver_text_fast_path_skips_the_stripping_passes():
     # `_receiver_text` runs once per recorded call; the comment-stripping and
     # whitespace passes cost ~30x the rest on comment-free, single-line
-    # receivers (item 35). Text with no `/` must not reach the stripper at
-    # all -- counted, not timed (item 47) -- and text with `/` still uses it.
+    # receivers. Text with no `/` must not reach the stripper at
+    # all -- counted, not timed -- and text with `/` still uses it.
     calls = {"n": 0}
     original = kotlin._strip_comments_text
 
@@ -1888,7 +1888,7 @@ def test_receiver_text_fast_path_skips_the_stripping_passes():
 
 
 def test_char_literal_quote_does_not_open_a_string_in_a_receiver():
-    # A `'"'` char literal must not flip the string tracker (item 49): the
+    # A `'"'` char literal must not flip the string tracker: the
     # comment after it is still a comment and the receiver keeps its path.
     assert kotlin._receiver_text("q['\"'] /* c */ .f") == "q['\"'].f"
 
@@ -1909,7 +1909,7 @@ def test_overload_merging_is_linear():
 
 def test_long_import_alias_has_one_capped_detail():
     # An import alias to a long type name: the simple name is computed once
-    # per import and shared, and every effect's detail is capped (item 16) --
+    # per import and shared, and every effect's detail is capped --
     # the alias rows must cost like the spelled-out rows, not 10x more.
     name = "R" * 79_990 + "Repository"
     code = (
@@ -1934,7 +1934,7 @@ def test_long_import_alias_has_one_capped_detail():
 def test_long_class_name_has_one_capped_call_display():
     # A member extension in a class whose name is 20,000 characters: every
     # bare call used to rebuild `f"{enclosing}.{method}"` for its effect,
-    # 800 x 20,010 chars (item 39). The display text is capped like
+    # 800 x 20,010 chars. The display text is capped like
     # `detail`, and the long string is never built when it would be
     # truncated.
     name = "C" * 20_000
@@ -1946,8 +1946,8 @@ def test_long_class_name_has_one_capped_call_display():
         "}\n"
     )
     result = _analyze("C.kt", code)
-    # Past `_QUALNAME_PREFIX_CAP` the member's qualname is bounded (item
-    # 50): the prefix is cut to the cap with a `…` marker, the member name
+    # Past `_QUALNAME_PREFIX_CAP` the member's qualname is bounded:
+    # the prefix is cut to the cap with a `…` marker, the member name
     # kept as its own trailing segment.
     effects = _func(result, "C" * kotlin._QUALNAME_PREFIX_CAP + "….purge").side_effects
     assert len(effects) == 800
@@ -1963,7 +1963,7 @@ def test_display_call_truncation_keeps_part_of_the_method():
     # `_display_call`'s middle branch used to keep none of the method name
     # when the prefix filled the room (len(prefix) == 118 -> `prefix.…`):
     # the truncated form now always keeps at least one character of it
-    # (item 55). A bare member call with a SQL-looking argument displays
+    # A bare member call with a SQL-looking argument displays
     # through the enclosing class, so the shape is observable.
     name = "C" * 118
     code = (
@@ -1984,7 +1984,7 @@ def test_display_call_truncation_keeps_part_of_the_method():
 def test_long_type_reference_is_resolved_once_per_file():
     # `_type_module`/`_type_fqn` re-split the type text on every call: a
     # 200,000-character type with 2,000 calls took 3.4 s, and a 1 MB file of
-    # this shape about three minutes (item 43). The derived classifier facts
+    # this shape about three minutes. The derived classifier facts
     # are memoized per file keyed by the type text, and the declaration walks
     # do not descend into a type reference's identifier list.
     import time
@@ -2022,7 +2022,7 @@ def test_long_type_reference_is_resolved_once_per_file():
     # Bound: with the memo, the whole 1 MB shape stays around its parse cost
     # (measured ~0.15 s / ~0.85 s here; the pre-fix pair measured 3.4 s and ~
     # three minutes at the 200k x 2,000 size alone). Ceilings are at least
-    # 9x the local time -- CI runs slower (item 54) -- while the broken
+    # 9x the local time -- CI runs slower -- while the broken
     # implementations took minutes to hours, so the regressions stay pinned.
     for tlen, n, ceiling in ((200_000, 2_000, 1.0), (500_000, 45_000, 8.0)):
         code = (
@@ -2043,7 +2043,7 @@ def test_long_url_details_stay_whole_and_distinct():
     # Literal-derived details (a URL, a queue topic, a table name parsed out
     # of SQL) are resource labels: rules key on `detail.startswith("/")` and
     # the graph labels resources by `detail`, so two URLs sharing their first
-    # 119 characters must stay two distinct, whole details (item 44). Only
+    # 119 characters must stay two distinct, whole details. Only
     # type-name-derived details are capped.
     base = "https://api.example.com/v1/" + "a" * 100
     assert len(base) + 4 > 120  # the case only exists past the cap
@@ -2097,8 +2097,8 @@ def test_long_import_alias_peak_is_bounded():
 
 
 def test_long_class_qualname_peak_is_bounded():
-    # A class whose name is 80,000 characters with 200 mapped members (item
-    # 50): `qualname = prefix + name` copied the prefix into every member's
+    # A class whose name is 80,000 characters with 200 mapped members:
+    # `qualname = prefix + name` copied the prefix into every member's
     # Function record and every entry point's handler built from it -- 34 MB
     # peak here. Past `_QUALNAME_PREFIX_CAP` the member qualname is bounded,
     # with the length check made before the string is built.
@@ -2136,7 +2136,7 @@ def test_nested_block_comment_in_method_spec_stays_linear():
     # strips every nesting level, with identical results; the pre-fix
     # stripper substituted the innermost pair once per level, which cost
     # quadratic time (depth 1600 took 0.8 s; a 1 MB file would have taken
-    # hours -- item 37). Ceiling at least 9x the local time for CI (item 54).
+    # hours). Ceiling at least 9x the local time for CI.
     import time
 
     for depth, ceiling in ((1600, 0.5), (100_000, 6.0)):
@@ -2156,7 +2156,7 @@ def test_nested_block_comment_in_method_spec_stays_linear():
 def test_rejected_annotation_chain_stays_linear():
     # An annotation chain whose terminal matches no recovered shape: the
     # type scan and the declaration walk each re-classified every chain
-    # suffix (N=5000 took 6 s; a 1 MB file would take hours -- item 38).
+    # suffix (N=5000 took 6 s; a 1 MB file would take hours).
     # Each chain is classified once at its head; the safety net still names
     # the unrecovered declaration, once.
     import time
@@ -2170,7 +2170,7 @@ def test_rejected_annotation_chain_stays_linear():
         assert "1 declaration not parsed (line 3)" in (result.module.parse_error or "")
         assert result.module.classes == []
 
-    # Deterministic count pin (item 38, like the type-memo pin in
+    # Deterministic count pin (like the type-memo pin in
     # `test_long_type_reference_is_resolved_once_per_file`): the file has
     # one chain head, and `_wrapped_class` runs exactly once per pass that
     # classifies chains -- the module-name pass, the type scan and the
@@ -2210,7 +2210,7 @@ def test_sql_literal_only_counts_for_sql_executing_calls():
 def test_sql_literal_gate_keys_on_the_resolved_type_name():
     # The gate reads the resolved simple type name, so an import alias and
     # the plain name behave identically -- and a non-repository type still
-    # counts as print noise (item 28).
+    # counts as print noise.
     result = _analyze("Repos.kt", '''
         package com.shop
         import com.shop.repository.OrderRepository as Orders
@@ -2271,7 +2271,7 @@ class BController {
 def test_guard_reports_non_ascii_alias_under_parse_error():
     # The marker regex uses the same Unicode `\w` identifier rule as the AST
     # path, so a lost entry point marked with a non-ASCII alias is reported by
-    # the guard after a parse error (item 18).
+    # the guard after a parse error.
     result = _analyze("U.kt", '''package com.shop
 import org.springframework.web.bind.annotation.GetMapping as Öffnung
 import org.springframework.web.bind.annotation.GetMapping
@@ -2294,7 +2294,7 @@ class UController {
 
 
 def test_guard_reports_a_lost_marker_spelled_with_the_alias():
-    # Item 10's guard half: under a parse error, a lost entry point whose
+    # The guard's half: under a parse error, a lost entry point whose
     # marker is an import alias is found and named by line, like a plain one.
     result = _analyze("AliasLost.kt", '''package com.shop
 import org.springframework.web.bind.annotation.GetMapping as Get
@@ -2408,7 +2408,7 @@ def test_class_wrapped_in_expression_is_treated_as_a_class():
 @pytest.mark.parametrize("decl", [
     "internal class Ctl", "private class Ctl", "abstract class Ctl", "open class Ctl",
     "enum class Ctl", "sealed class Ctl", "interface Ctl",
-    # Detached spellings (item 34): with a primary constructor the grammar
+    # Detached spellings: with a primary constructor the grammar
     # parks the annotations in an expression beside a normal class_declaration
     # that keeps its own `modifiers` (the bare keyword); the class-level
     # annotations must still be adopted for its route.
@@ -2416,8 +2416,8 @@ def test_class_wrapped_in_expression_is_treated_as_a_class():
 ])
 def test_wrapped_class_spelling_variants_are_recovered(decl: str):
     # A modifier or the `interface` keyword in the wrapped position must not
-    # make the class vanish (item 27); the modifier+constructor spellings
-    # must not lose the adopted route either (item 34): every spelling is
+    # make the class vanish; the modifier+constructor spellings
+    # must not lose the adopted route either: every spelling is
     # recovered like the plain one -- class, member function and the
     # `/api`-prefixed route.
     result = _analyze("Ctl.kt", f'''
@@ -2451,7 +2451,7 @@ def test_wrapped_class_spelling_variants_are_recovered(decl: str):
 
 
 def test_unrecoverable_wrapped_declaration_is_named_in_parse_error():
-    # Safety net (item 27): a declaration the parser swallowed into an
+    # Safety net: a declaration the parser swallowed into an
     # annotation expression and that matches no recovered shape still names
     # its line in `parse_error` instead of vanishing silently.
     result = _analyze("Ctl.kt", '''
@@ -2469,10 +2469,10 @@ def test_unrecoverable_wrapped_declaration_is_named_in_parse_error():
 
 
 def test_modifier_led_unrecovered_terminal_is_named_in_parse_error():
-    # The plain `class C unknown { … }` terminal is reported (item 27). A
+    # The plain `class C unknown { … }` terminal is reported. A
     # modifier-led spelling (`internal class C unknown { … }`) groups the
     # modifier, the keyword and the name into an inner infix expression and
-    # used to slip past the safety net (item 41): reported by line like the
+    # used to slip past the safety net: reported by line like the
     # others.
     result = _analyze("Ctl.kt", '''
         val anchor = 1
@@ -2488,7 +2488,7 @@ def test_modifier_led_unrecovered_terminal_is_named_in_parse_error():
 def test_multi_modifier_unrecovered_terminal_is_named_in_parse_error(decl):
     # Two modifiers group along the terminal's left spine -- flat for two
     # (`internal data class`), nested for three -- and used to slip past
-    # the safety net silently (item 51): reported by line like the other
+    # the safety net silently: reported by line like the other
     # spellings.
     result = _analyze("Ctl.kt", f'''
         val anchor = 1
@@ -2502,7 +2502,7 @@ def test_multi_modifier_unrecovered_terminal_is_named_in_parse_error(decl):
 
 def test_property_between_group_and_class_breaks_adoption():
     # A pending group is adopted only by the declaration that follows it
-    # directly (comments may sit between -- item 40): `val fence` between
+    # directly (comments may sit between): `val fence` between
     # the stale group and the class clears the group, so the class keeps no
     # `/stale` route prefix.
     result = _analyze("Fence.kt", '''
@@ -2522,7 +2522,7 @@ def test_property_between_group_and_class_breaks_adoption():
 
 def test_parser_error_between_group_and_class_keeps_adoption():
     # An ERROR node is parser debris on a broken file, not an unrelated
-    # declaration (item 52): it must not clear a pending group whose class
+    # declaration: it must not clear a pending group whose class
     # follows it, or the class silently loses its `/stale` route prefix.
     # The root here holds [annotated_expression(group), line_comment,
     # ERROR(`= )`), class_declaration] -- the comment is tolerated, so the
@@ -2543,7 +2543,7 @@ def test_parser_error_between_group_and_class_keeps_adoption():
 
 
 def test_bodyless_wrapped_classes_are_recovered():
-    # Real-file shape (okhttp GraalSvm.kt, item 36): body-less `class Target…`
+    # Real-file shape (okhttp GraalSvm.kt): body-less `class Target…`
     # declarations under two annotations each. The grammar nests the whole
     # rest of the file inside one annotation-expression chain whose terminal
     # is `infix_expression(class, Name, …)`; every spelling is recovered as
@@ -2590,7 +2590,7 @@ def test_classes_on_one_line_sort_by_name():
     # parent frame's forward loop, a recovered wrapped class included -- so
     # removing the (line, name) sort cannot be caught by sequence tests. Its
     # only observable case is siblings declared on one line, which sort by
-    # name (round-4 decision): Zeta is declared first, Alpha sorts first.
+    # name: Zeta is declared first, Alpha sorts first.
     result = _analyze("One.kt", '''
         package p
         class Outer {
@@ -2606,8 +2606,8 @@ def test_classes_on_one_line_sort_by_name():
 
 def test_recovered_class_counts_for_module_name_and_type_index():
     # A class recovered from the wrapped expression is a type of this file
-    # like any other (item 30): as the first type it names the module, and it
-    # shadows a same-named framework type (R5) so `client.get()` is not an
+    # like any other: as the first type it names the module, and it
+    # shadows a same-named framework type so `client.get()` is not an
     # HTTP read.
     result = _analyze("Client.kt", '''
         package p
@@ -2649,7 +2649,7 @@ def test_declared_modifiers_are_not_double_applied():
 
     # The same guard with a real detached group: a two-annotation group the
     # grammar parked in an expression sits beside a class that carries an
-    # annotation of its own (item 46). Adoption must not fire -- the group's
+    # annotation of its own. Adoption must not fire -- the group's
     # `/stale` prefix must not stack onto the class on top of its own
     # modifiers.
     result = _analyze("Own.kt", '''
@@ -2668,14 +2668,14 @@ def test_declared_modifiers_are_not_double_applied():
 
 
 # ---------------------------------------------------------------------------
-# PR 2 Task 1: Ktor route discovery seam (`_ktor_routes`). The pass finds
+# Ktor route discovery seam (`_ktor_routes`). The pass finds
 # `routing` roots and walks their builder bodies, returning ordered route
-# occurrences; it emits no entry points (that is Task 2).
+# occurrences; it emits no entry points.
 # ---------------------------------------------------------------------------
 
 
 def _routes(code: str):
-    """Discovery seam under test: parse the snippet and run the Task 1 pass."""
+    """Discovery seam under test: parse the snippet and run the `_ktor_routes` pass."""
     text = textwrap.dedent(code).lstrip("\n")
     assert kotlin.available()
     tree = kotlin._PARSER.parse(text.encode("utf-8"))
@@ -2861,7 +2861,7 @@ def test_ktor_routing_path_names_keep_their_spelling():
     assert routes[0].path_names == ("{id}", "{sub...}")
     assert routes[1].path_names == ("{id}", "{opt?}")
 
-    # Fix round 1c, T3: braces inside a dynamic marker are not path inputs.
+    # Braces inside a dynamic marker are not path inputs.
     routes = _routes('''
         fun Application.module() {
             routing {
@@ -2929,11 +2929,11 @@ def test_ktor_routing_rejects_regex_typed_and_other_dsl():
         }
     ''')
     # The regex shapes give no entry; the other four shapes are markers
-    # (`Regex.escape` and `kotlin.text.Regex.escape` return a String, fix
-    # round 1c N1). Every regex shape above is rejected -- including the two
-    # left-nested callee chains of fix round 1d, D4
-    # (`kotlin.text.Regex.fromLiteral`, `Regex.Companion.fromLiteral`) and,
-    # per ruling L (fix round 1e E2), a navigation path ending in `Regex`
+    # (`Regex.escape` and `kotlin.text.Regex.escape` return a String).
+    # Every regex shape above is rejected -- including the two
+    # left-nested callee chains
+    # (`kotlin.text.Regex.fromLiteral`, `Regex.Companion.fromLiteral`) and
+    # a navigation path ending in `Regex`
     # (`Config.Regex`) and a call whose callee chain ends in `toRegex`
     # (`toRegex("/x")`). The markers keep their source text.
     assert [(r.method, r.path) for r in routes] == [
@@ -2945,8 +2945,8 @@ def test_ktor_routing_rejects_regex_typed_and_other_dsl():
 
 
 def test_ktor_routing_never_enters_a_non_builder_lambda():
-    # C17 (OpenAPI describe chain), C18 (HTMX) and C19 (HTML DSL), verbatim
-    # from scratch/ktor-probes/probe_task01.py.
+    # Three realistic Ktor app shapes -- an OpenAPI describe chain, an HTMX
+    # app and an HTML DSL.
     c17 = _routes('''
         fun Application.module() {
             routing {
@@ -3034,7 +3034,7 @@ def test_ktor_routing_ignores_calls_that_are_not_the_statement():
 
 
 def test_ktor_routing_annotated_statements_are_transparent():
-    # Walk rule T: an `annotated_expression` met as a statement is
+    # An `annotated_expression` met as a statement is
     # transparent -- the statement is its last named child that is not an
     # `annotation`, unwrapped iteratively (one level per annotation -- the
     # grammar nests them), then handled exactly as before. Nothing else is
@@ -3236,9 +3236,9 @@ def test_ktor_routing_callback_or_reference():
     ''')
     assert routes[0].reference == "listOrders" and routes[0].handler is None
     assert routes[1].reference == "Service.list" and routes[1].handler is None
-    # A path that merely contains `::` carries no reference (fix round 1c N2).
+    # A path that merely contains `::` carries no reference.
     assert routes[2].reference is None and routes[2].handler is None
-    # Fix round 1d, D3: exotic reference spellings are found. A named
+    # Exotic reference spellings are found. A named
     # argument's label is skipped (`h = ::Service.list`), one
     # `parenthesized_expression` layer is unwrapped (`(::listOrders)` --
     # never `listOrders)`), and a left-nested navigation chain is walked
@@ -3246,7 +3246,7 @@ def test_ktor_routing_callback_or_reference():
     assert routes[3].reference == "Service.list" and routes[3].handler is None
     assert routes[4].reference == "listOrders" and routes[4].handler is None
     assert routes[5].reference == "Outer.Inner.list" and routes[5].handler is None
-    # Fix round 1e, E3/E4 (ruling M): a comment never decides a shape, and
+    # A comment never decides a shape, and
     # the reference text goes through `_receiver_text`, so comments and line
     # breaks never survive in it.
     assert [(r.path, r.reference, r.handler) for r in routes[6:12]] == [
@@ -3256,7 +3256,7 @@ def test_ktor_routing_callback_or_reference():
     for route in routes[12:]:
         assert route.handler is not None and route.handler.type == "annotated_lambda"
         assert route.reference is None
-    # Fix round 1d, D2: the reference cap is pinned (mutant: drop
+    # The reference cap is pinned (mutant: drop
     # `_ktor_cap` from the reference text).
     capped = _routes(f'''
         fun Application.module() {{
@@ -3281,7 +3281,7 @@ def test_ktor_routing_marker_is_capped():
 
 
 def test_ktor_routing_deep_nesting_does_not_recurse():
-    # With the builder nesting cap (fix F7) a 2,000-deep nest is truncated at
+    # With the builder nesting cap a 2,000-deep nest is truncated at
     # 64 bodies, so nothing beyond the 65th `route` is read: the test pins
     # that the walk terminates without exception, yields no occurrence, and
     # reports the 65th `route`'s line (line 2 + 65) as the cap line.
@@ -3306,8 +3306,8 @@ def test_ktor_routing_deep_nesting_does_not_recurse():
 
 
 def test_ktor_routing_deep_nesting_stays_linear():
-    # Fix F1: entering a `route` body must cost O(1), not a prefix copy; the
-    # builder nesting cap (fix F7) truncates the walk at 64 bodies, so deep
+    # Entering a `route` body must cost O(1), not a prefix copy; the
+    # builder nesting cap truncates the walk at 64 bodies, so deep
     # nests parse + walk fast and yield no occurrence.
     import time
 
@@ -3330,7 +3330,7 @@ def test_ktor_routing_deep_nesting_stays_linear():
 
 
 def test_ktor_routing_comment_run_stays_linear():
-    # Fix round 1f, F1: `_ktor_arg_parts` (the label skip shared by
+    # `_ktor_arg_parts` (the label skip shared by
     # `_ktor_reference_span` and `_ktor_first_arg`) must walk a run of
     # comment nodes by index and slice once -- a `rest[1:]` per comment
     # copies the list each time, which is quadratic (about 3 s at 50,000
@@ -3354,7 +3354,7 @@ def test_ktor_routing_comment_run_stays_linear():
         ("GET", "/x", "y")
     ]
 
-    # Fix round 1g, X5.3: `_ktor_arg_parts` also governs `_ktor_first_arg`'s
+    # `_ktor_arg_parts` also governs `_ktor_first_arg`'s
     # label skip -- a comment run between a named path and its `=` must not
     # slow the path read either.
     code2 = (
@@ -3372,7 +3372,7 @@ def test_ktor_routing_comment_run_stays_linear():
 
 
 def test_ktor_routing_wrapped_lambda_arguments_count():
-    # Ruling Q: one reader (`_ktor_arg_lambda`) decides what a lambda
+    # One reader (`_ktor_arg_lambda`) decides what a lambda
     # argument is -- past parentheses and annotations too. One wrapped lambda
     # argument is the handler; two lambda arguments are ambiguous and give
     # no handler; builder bodies are entered past the wrappers.
@@ -3493,7 +3493,7 @@ def test_ktor_routing_wrapped_lambda_arguments_count():
 
 
 def test_ktor_routing_labeled_lambda_arguments_count():
-    # Ruling Q′ (extends ruling Q): a `labeled_expression` (`handler =
+    # A `labeled_expression` (`handler =
     # loop@{ … }`) is a lambda wrapper too -- the lambda is the wrapper's
     # last named child. One labeled lambda argument is the handler; two
     # lambda arguments are ambiguous and give no handler; builder and root
@@ -3555,8 +3555,8 @@ def test_ktor_routing_labeled_lambda_arguments_count():
 
 
 def test_ktor_routing_path_and_selector_skip_lambda_arguments():
-    # Rulings O and P: the path of a verb or a `route` is never a lambda
-    # argument (ruling P: the path argument is the first non-lambda argument
+    # The path of a verb or a `route` is never a lambda
+    # argument (the path argument is the first non-lambda argument
     # whose label is not `method`), and a `route`'s selector
     # arguments are its non-lambda arguments except the path argument (by
     # identity). Named arguments may stand in any order.
@@ -3575,7 +3575,7 @@ def test_ktor_routing_path_and_selector_skip_lambda_arguments():
         ('route(method /* c */ = HttpMethod.Put) { handle { } }', ("PUT", "/")),
         ('route("/p", method /* c */ = HttpMethod.Put) { handle { } }', ("PUT", "/p")),
         ('route(method = HttpMethod.Put, "/p") { handle { } }', ("PUT", "/p")),
-        # Ruling M extended: the label's backticks are stripped, so a
+        # The label's backticks are stripped, so a
         # backticked `method` selects PUT instead of becoming the path; the
         # positional-path shape is the control.
         ('route(`method` = HttpMethod.Put, "/p") { handle { } }', ("PUT", "/p")),
@@ -3608,7 +3608,7 @@ def test_ktor_routing_path_and_selector_skip_lambda_arguments():
         )
         assert [(r.method, r.path) for r in routes] == [expected], shape
 
-    # Pins for decision Q7: a comment may sit anywhere around a selector
+    # Pinned: a comment may sit anywhere around a selector
     # argument -- between the label and its `=`, before or after the
     # expression -- without changing what the expression resolves to; and
     # the expression is read structurally (the argument's expression, never
@@ -3643,7 +3643,7 @@ def test_ktor_routing_path_and_selector_skip_lambda_arguments():
 
 
 def test_ktor_routing_named_lambda_pins_for_handle_and_route_selector():
-    # Pins: a `handle`'s named lambda argument is its handler (ruling N), and
+    # Pins: a `handle`'s named lambda argument is its handler, and
     # a `route`'s named body lambda never counts as a selector argument
     # (`_ktor_route_selector` reads non-lambda arguments only).
     r = _routes('''
@@ -3677,7 +3677,7 @@ def test_ktor_routing_named_lambda_pins_for_handle_and_route_selector():
 
 
 def test_ktor_routing_deep_control_nesting_is_read():
-    # Fix F7's scope: the cap counts builder bodies only, so 20,000 nested
+    # Scope of the builder-body cap: it counts builder bodies only, so 20,000 nested
     # `if` blocks are all transparent and the leaf route is still found.
     import time
 
@@ -3701,7 +3701,7 @@ def test_ktor_routing_deep_control_nesting_is_read():
 
 
 def test_ktor_routing_nesting_cap_is_reported():
-    # Fix F7: builder bodies nested deeper than 64 levels are not entered and
+    # Builder bodies nested deeper than 64 levels are not entered and
     # `analyze` names the first unread builder call in `parse_error`.
     def nest(depth: int) -> str:
         return (
@@ -3729,7 +3729,7 @@ def test_ktor_routing_nesting_cap_is_reported():
     assert discovery.nesting_cap_line is None
     assert [(r.method, r.path) for r in discovery.routes] == [("GET", "/d" * 64 + "/x")]
 
-    # Fix round 1c, N3: the cap line names only a body that would have been
+    # The cap line names only a body that would have been
     # walked. At depth 64, `authenticate(handler)` (no lambda) and a regex
     # `route` are skipped by their own rules before the cap check, so the
     # reported line is the readable `route("/deep")` call.
@@ -3749,7 +3749,7 @@ def test_ktor_routing_nesting_cap_is_reported():
 
 
 def test_ktor_routing_long_prefix_is_cut_once_per_file():
-    # Fix Q4: the long literal prefix is composed once per builder body; every
+    # The long literal prefix is composed once per builder body; every
     # verb under it finalizes its own cut copy of the display path (256
     # characters, `<…>` tail), the first cut emission's line is reported once
     # per file, and `_emit_ktor`'s capped base keeps the identities and the
@@ -3795,7 +3795,7 @@ def test_ktor_routing_long_prefix_is_cut_once_per_file():
 
 
 def test_ktor_routing_display_path_boundary_keeps_whole_paths():
-    # Fix Q4, D2/D8: a path of exactly 256 characters stays whole, 257 is
+    # A path of exactly 256 characters stays whole, 257 is
     # cut. The empty `get { }` segment drops the prefix's trailing slash, so
     # the verb's own display recovers 257 -> 256, while the walk state keeps
     # 257 and the `handle` under the same `route` is cut again.
@@ -3833,7 +3833,7 @@ def test_ktor_routing_display_path_boundary_keeps_whole_paths():
 
 
 def test_ktor_routing_cut_handle_inherits_method_and_auth():
-    # Fix Q4: a cut `handle` finalizes the current state as it is -- the
+    # A cut `handle` finalizes the current state as it is -- the
     # selector and the `authenticate` marker ride the subtree exactly as
     # they do for a whole path.
     cut = "/" + "a" * 252 + "<…>"
@@ -3868,7 +3868,7 @@ def test_ktor_routing_cut_handle_inherits_method_and_auth():
 
 
 def test_ktor_routing_cut_note_appends_to_parse_error():
-    # Fix Q4, D5: the truncation note is appended to an existing parse
+    # The truncation note is appended to an existing parse
     # error. The extra brace makes the parser report syntax errors, but it
     # recovers and the route survives.
     body = (
@@ -3889,7 +3889,7 @@ def test_ktor_routing_cut_note_appends_to_parse_error():
 
 
 def test_ktor_routing_cut_note_appends_after_nesting_note():
-    # Fix Q4, D5: the truncation note is appended after the nesting note.
+    # The truncation note is appended after the nesting note.
     # The 65th `route` body is not read while its sibling verb's cut path is
     # still emitted and names the path-cap line.
     cut = "/" + "a" * 252 + "<…>"
@@ -3917,7 +3917,7 @@ def test_ktor_routing_cut_note_appends_after_nesting_note():
 
 
 def test_ktor_routing_cut_path_names_keep_visible_tokens():
-    # Fix Q4, D4: a whole path keeps every `{...}` token; a cut path keeps
+    # A whole path keeps every `{...}` token; a cut path keeps
     # only the tokens that end within the kept 253 characters -- exactly the
     # tokens a reader can still see, and exactly what `_ktor_path_params`
     # turns into path parameters.
@@ -3981,7 +3981,7 @@ def test_ktor_routing_cut_path_names_keep_visible_tokens():
     # a token after it sits two characters later than its source offset --
     # the buggy fold advanced `pos` by the source length and kept `{id}` on
     # every one of these paths.
-    # g. D4's 1-based end of `{id}` is 254 (`/` + 242 a's + `<base>` (6) +
+    # g. The 1-based end of `{id}` is 254 (`/` + 242 a's + `<base>` (6) +
     # `/` = 250 characters before it), past the shown 253 -- the display
     # ends `…/{id<…>`, the closing brace is not visible, so it is dropped,
     # exactly like row c's `{split}` at the same offset.
@@ -4090,7 +4090,7 @@ def test_ktor_routing_join_keeps_inner_whitespace():
 
 
 def test_ktor_routing_many_escapes_stay_linear():
-    # Fix C3: `_ktor_append_literal` used to concatenate every
+    # `_ktor_append_literal` used to concatenate every
     # `escape_sequence`'s decoded text onto the growing previous piece, so a
     # literal of adjacent escapes was quadratic -- 50,000 escapes 0.06 s,
     # 100,000 0.41 s, 200,000 0.92 s, seconds at the 1 MB path cap. The
@@ -4125,7 +4125,7 @@ def test_ktor_routing_many_escapes_stay_linear():
 
 
 def test_ktor_routing_long_literal_prefix_stays_bounded():
-    # Fix Q4: one composed state per builder body; each of the 5,000 verbs
+    # One composed state per builder body; each of the 5,000 verbs
     # extends it in O(1) and finalizes a 256-character cut copy, so time and
     # retained path text stay linear in the number of routes.
     import time
@@ -4158,7 +4158,7 @@ def test_ktor_routing_long_literal_prefix_stays_bounded():
 
 
 def test_ktor_routing_unbraced_control_bodies():
-    # Fix F2: an unbraced control body is a direct child of the control node;
+    # An unbraced control body is a direct child of the control node;
     # these routes were all lost before.
     routes = _routes('''
         fun Application.module() {
@@ -4180,7 +4180,7 @@ def test_ktor_routing_unbraced_control_bodies():
 
 
 def test_ktor_routing_conditions_are_not_statements():
-    # Fix F2: conditions, iterables and `when_entry` conditions are never
+    # Conditions, iterables and `when_entry` conditions are never
     # statements; a call inside them yields no route.
     routes = _routes('''
         fun Application.module() {
@@ -4196,7 +4196,7 @@ def test_ktor_routing_conditions_are_not_statements():
 
 
 def test_ktor_routing_chain_head_is_unwrapped():
-    # Fix F3: a navigation chain is left-nested one link per node, so the
+    # A navigation chain is left-nested one link per node, so the
     # chain head is unwrapped repeatedly, not once.
     for links in (1, 2, 3):
         code = (
@@ -4225,7 +4225,7 @@ def test_ktor_routing_chain_head_is_unwrapped():
 
 
 def test_ktor_routing_join_matches_join_route():
-    # Fix F5: the single-pass composition must equal folding the imported
+    # The single-pass composition must equal folding the imported
     # `join_route` over every combination of segment texts (lengths 0-4).
     alphabet = ("", "/", "//", "a", "/a", "a/")
     combos = [
@@ -4241,7 +4241,7 @@ def test_ktor_routing_join_matches_join_route():
 
 
 def test_ktor_routing_join_drops_one_slash_per_segment():
-    # The Q4 state's `trailing_slashes` must track the composed path's REAL
+    # The composed state's `trailing_slashes` must track the composed path's REAL
     # trailing run: a segment text that is nothing but slashes carries the
     # count the removal step left, or the next segment's drop-one is skipped
     # and a slash doubles. Measured: this shape composed `/a//x` before the
@@ -4264,7 +4264,7 @@ def test_ktor_routing_join_drops_one_slash_per_segment():
 
 
 def test_ktor_routing_deep_class_nesting_is_bounded():
-    # Fix F6: each nesting level's owner prefix is bounded (PR 1's
+    # Each nesting level's owner prefix is bounded (the
     # `_member_qualname` cap), so 32,000 nested classes stay linear.
     import time
 
@@ -4285,7 +4285,7 @@ def test_ktor_routing_deep_class_nesting_is_bounded():
     assert owner.endswith(".start")
     assert len(owner) < 1200
 
-    # Deterministic count pin (fix round 1c, T1): the root search calls
+    # Deterministic count pin: the root search calls
     # `_member_qualname` once per nested type level for the bounded prefix,
     # plus once for the function -- at least `depth` calls. The pre-fix code
     # built the prefix with `+` and called it once in total.
@@ -4305,7 +4305,7 @@ def test_ktor_routing_deep_class_nesting_is_bounded():
 
 
 def test_ktor_routing_template_name_is_capped():
-    # Fix S1: a simple `$name` template's name is capped like every marker.
+    # A simple `$name` template's name is capped like every marker.
     routes = _routes(f'''
         fun Application.module() {{
             routing {{
@@ -4318,7 +4318,7 @@ def test_ktor_routing_template_name_is_capped():
 
 
 def test_ktor_routing_selector_is_restored_at_the_sibling_boundary():
-    # Fix round 1c, T2: the selector a builder opened must not leak into its
+    # The selector a builder opened must not leak into its
     # siblings -- the leave sentinel restores it when the body ends.
     routes = _routes('''
         fun Application.module() {
@@ -4361,7 +4361,7 @@ def test_ktor_routing_selector_is_restored_at_the_sibling_boundary():
     assert [(r.method, r.path) for r in routes] == [
         ("GET", "/a"), ("POST", "/"), ("ANY", "/"), ("PUT", "/b"),
         ("ANY", "/b"), ("ANY", "/c"), ("ANY", "/"),
-        # Fix round 1d, D1, reworded 1e E1: the `handle` after
+        # The `handle` after
         # `method(Post)` takes the enclosing `route` selector again (GET),
         # not a reset to ANY -- the mutant `selector = frame[2]` ->
         # `selector = None` would give ("ANY", "/d").
@@ -4370,7 +4370,7 @@ def test_ktor_routing_selector_is_restored_at_the_sibling_boundary():
 
 
 def test_ktor_routing_owner_prefers_the_function():
-    # Fix S3 (ruling J): an enclosing function wins over a property.
+    # An enclosing function wins over a property.
     routes = _routes('''
         fun main() {
             val s = embeddedServer(Netty) {
@@ -4384,7 +4384,7 @@ def test_ktor_routing_owner_prefers_the_function():
 
 
 def test_ktor_routing_builders_selectors_and_named_argument():
-    # Fix S5: untested behaviors pinned -- `authenticate` bodies, named
+    # Untested behaviors pinned -- `authenticate` bodies, named
     # arguments, try/catch/finally bodies, a verb's own method inside a
     # selected `route`, and selector inheritance through a selector-less
     # `route`.
@@ -4423,7 +4423,7 @@ def test_ktor_routing_builders_selectors_and_named_argument():
 
 
 def test_ktor_auth_markers_follow_the_builder_subtree():
-    # Task 3 (ruling R): `authenticate` adds `ktor.authenticate` unless one
+    # `authenticate` adds `ktor.authenticate` unless one
     # of its labeled arguments says "optional", which adds
     # `ktor.authenticate_optional`; the markers follow the builder subtree in
     # first-seen order and end with the builder body (a sibling after the
@@ -4512,9 +4512,9 @@ def test_ktor_auth_markers_follow_the_builder_subtree():
 
 
 def test_ktor_auth_unread_values_are_optional():
-    # Ruling R: a value the analyzer cannot read means optional -- a route
+    # A value the analyzer cannot read means optional -- a route
     # must never be reported as authenticated on an unread value. Comments
-    # in the argument read clean (`_receiver_text`, ruling M); a provider
+    # in the argument read clean (`_receiver_text`); a provider
     # string keeps its quotes, so a name that merely looks like the enum
     # stays required.
     optional = [
@@ -4554,7 +4554,7 @@ def test_ktor_auth_unread_values_are_optional():
 
 
 def test_ktor_auth_damaged_label_is_optional():
-    # Ruling R′: damaged source can drop a label -- the argument then reads
+    # Damaged source can drop a label -- the argument then reads
     # unlabeled with the label as its whole text (`optional =` with the
     # expression lost, also behind a comment). A label whose expression the
     # parser lost means optional; a provider string merely named `optional`
@@ -4582,11 +4582,11 @@ def test_ktor_auth_damaged_label_is_optional():
 
 
 def test_ktor_auth_lost_equals_sign_is_optional():
-    # Ruling R″: a labeled `optional` or `strategy` argument is optional
-    # unless its value's text is one of the exact literals; ruling R′ reads
-    # a lost-`=` argument the same way when it is exactly the bare
-    # `optional` or `strategy` identifier (backticks stripped, ruling M
-    # extended), and a lambda value is included (the source cannot compile;
+    # A labeled `optional` or `strategy` argument is optional
+    # unless its value's text is one of the exact literals; a lost-`=` argument
+    # reads the same way when it is exactly the bare
+    # `optional` or `strategy` identifier (backticks stripped), and a lambda
+    # value is included (the source cannot compile;
     # the marker is still the safe one). Unreadable-but-required spellings
     # stay required.
     optional = [
@@ -4598,13 +4598,13 @@ def test_ktor_auth_lost_equals_sign_is_optional():
         'authenticate(optional /* c */) { get("/u") { } }',
         'authenticate(strategy/* c */ AuthenticationStrategy.Optional) { get("/u") { } }',
         'authenticate(strategy/* c */ AuthenticationStrategy.FirstSuccessful) { get("/u") { } }',
-        # Ruling S: a damaged argument list is optional outright, fail-safe.
+        # A damaged argument list is optional outright, fail-safe.
         # `has_error` covers the whole `value_arguments` subtree, so a parse
         # error anywhere inside it -- including inside a named `build`
         # lambda body -- also makes the marker optional (conservative side
         # effect, parse-error files only).
         'authenticate("a",, optional = false) { get("/u") { } }',
-        # Ruling M extended: a backtick never decides a shape -- the label is
+        # A backtick never decides a shape -- the label is
         # read with its backticks stripped, so a backticked bare `optional`
         # provider reads optional too.
         'authenticate(`optional` = true) { get("/u") { } }',
@@ -4624,15 +4624,15 @@ def test_ktor_auth_lost_equals_sign_is_optional():
         'authenticate(build = { get("/u") { } })',
         'authenticate("a", "b", build = { get("/u") { } })',
         'authenticate(configurations = arrayOf("a"), optional = false) { get("/u") { } }',
-        # Ruling R′: a valid compound provider expression is unlabeled and
+        # A valid compound provider expression is unlabeled and
         # its whole text is not exactly the bare `optional` identifier
-        # (comment inside or not, backticked head or not, ruling M
-        # extended), so it reads required (accurate).
+        # (comment inside or not, backticked head or not),
+        # so it reads required (accurate).
         'authenticate(optional/* c */ + "-v2") { get("/u") { } }',
         'authenticate(optional + "-v2") { get("/u") { } }',
         'authenticate(optional /* c */ + "-v2") { get("/u") { } }',
         'authenticate(`optional` + "-v2") { get("/u") { } }',
-        # Ruling M extended control: `optional = false` in backticks still
+        # Control: `optional = false` in backticks still
         # reads by the exact literal, required.
         'authenticate(`optional` = false) { get("/u") { } }',
     ]
@@ -4646,7 +4646,7 @@ def test_ktor_auth_lost_equals_sign_is_optional():
 
 
 # ---------------------------------------------------------------------------
-# PR 2 Task 2: Ktor handler isolation (entries + synthetic functions). Every
+# Ktor handler isolation (entries + synthetic functions). Every
 # test drives the whole pipeline on files written to tmp_path, so the resolver,
 # the call graph and the flows are exercised, not only the analyzer.
 # ---------------------------------------------------------------------------
@@ -4842,7 +4842,7 @@ def test_ktor_handler_named_reference_delegates_to_the_exact_local_function(tmp_
     assert (b.line, b.end_line, b.is_async, b.side_effects) == (13, 15, True, [])
     assert b.calls == ["Application.kt::OrderService.cancel"]
     assert b.call_sites == {"Application.kt::OrderService.cancel": 21}
-    # Ruling V′: an unresolvable `::reference` registers no synthetic
+    # An unresolvable `::reference` registers no synthetic
     # Function at all -- only the entry point above.
     assert "<GET /c>" not in fns
     d = fns["<GET /d>"]
@@ -4861,7 +4861,7 @@ def test_ktor_handler_named_reference_delegates_to_the_exact_local_function(tmp_
         ("Application.kt::<GET /d>", "Application.kt::OrderService.cancel"),
     ]
     flows = {f.id: f for f in analysis.flows}
-    # Ruling V′: the unresolved handler takes the flow tracer's explicit
+    # The unresolved handler takes the flow tracer's explicit
     # path -- no steps, no functions.
     assert flows["get-c"].steps == []
     assert flows["get-c"].functions == []
@@ -5083,7 +5083,7 @@ def test_ktor_handler_outside_a_function_body_and_without_a_callback(tmp_path):
     health = fns["<GET /health>"]
     assert (health.line, health.end_line, health.calls) == (15, 17, ["call.respondText"])
     assert fns["<GET /boot>"].calls == ["app.Boot.Boot.helper"]
-    # Ruling V″: `handle(handlerRef)` is a function-typed variable -- no
+    # `handle(handlerRef)` is a function-typed variable -- no
     # callback the analyzer could read -- so no synthetic Function; the flow
     # takes the tracer's explicit unresolved path (no steps) instead.
     assert "<GET /h>" not in fns
@@ -5097,7 +5097,7 @@ def test_ktor_handler_outside_a_function_body_and_without_a_callback(tmp_path):
 
 
 def test_ktor_handler_name_is_capped(tmp_path):
-    # Ruling U: the entry name is not subject to the 120-character qualname
+    # The entry name is not subject to the 120-character qualname
     # cap (200 > 119), while paths past `_KTOR_DISPLAY_PATH_CAP` are cut --
     # pinned by the next test.
     long = "p" * 200
@@ -5122,7 +5122,7 @@ def test_ktor_handler_name_is_capped(tmp_path):
 
 
 def test_ktor_handler_cut_paths_keep_distinct_handlers(tmp_path):
-    # Ruling U: paths past `_KTOR_DISPLAY_PATH_CAP` are cut, so two routes
+    # Paths past `_KTOR_DISPLAY_PATH_CAP` are cut, so two routes
     # differing only beyond the cap share one display name -- but identity
     # (the capped qualname's ` #2`) and effects stay per route.
     long = "p" * 500
@@ -5179,7 +5179,7 @@ def test_ktor_handler_many_locals_and_handlers_stay_bounded(tmp_path):
 
 
 def test_ktor_auth_pipeline_reports_authenticated(tmp_path):
-    # Task 3 end to end: `_emit_ktor` copies the occurrence's middleware onto
+    # `_emit_ktor` end to end: it copies the occurrence's middleware onto
     # the entry and the pipeline derives `authenticated` from it -- optional
     # only stays unauthenticated, required around optional is authenticated.
     _write(tmp_path, "Application.kt", '''
@@ -5221,7 +5221,7 @@ def test_ktor_auth_pipeline_reports_authenticated(tmp_path):
 
 
 def test_ktor_auth_optional_around_required_is_authenticated(tmp_path):
-    # E-4 pin: an outer optional marker followed by an inner required one
+    # Pin: an outer optional marker followed by an inner required one
     # leaves the entry authenticated -- the middleware list carries both, and
     # the flow's `authenticated` is True (only an optional-only route stays
     # unauthenticated).
@@ -5250,12 +5250,12 @@ def test_ktor_auth_optional_around_required_is_authenticated(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Fix round: Task 2 round 1 nits + Task 1 round 1g.
+# Regression tests: named-argument handlers and handler collection.
 # ---------------------------------------------------------------------------
 
 
 def test_ktor_routing_named_lambda_arguments():
-    # Ruling N (G1): a lambda passed as a *named* argument is the call's
+    # A lambda passed as a *named* argument is the call's
     # lambda when there is no trailing one -- for a routing root, a builder,
     # a verb and `handle` alike. Two or more lambda arguments give nothing
     # (ambiguous: do not guess).
@@ -5317,7 +5317,7 @@ def test_ktor_routing_named_lambda_arguments():
 
 
 def test_ktor_handler_named_argument_callback(tmp_path):
-    # G2: the skip-and-collect hooks match a registered span on a
+    # The skip-and-collect hooks match a registered span on a
     # `lambda_literal` too -- a named-argument handler has no
     # `annotated_lambda` node, so the effect must move out of `module` all
     # the same.
@@ -5354,7 +5354,7 @@ def test_ktor_handler_named_argument_callback(tmp_path):
 
 
 def test_ktor_handler_below_the_declaration_cap_is_still_collected(tmp_path):
-    # X1: the N8 safety net -- a handler under the declaration nesting cap is
+    # Safety net: a handler under the declaration nesting cap is
     # met by no walk and must still be collected (mutant coverage: removing
     # `_collect_unmet_ktor_handlers` leaves the synthetic empty).
     n = 65
@@ -5378,7 +5378,7 @@ def test_ktor_handler_below_the_declaration_cap_is_still_collected(tmp_path):
 
 
 def test_ktor_handler_neighbouring_lambda_stays_on_the_enclosing_function(tmp_path):
-    # X2 (N10): a non-handler lambda chained next to a handler keeps its
+    # A non-handler lambda chained next to a handler keeps its
     # content on the enclosing function.
     _write(tmp_path, "Application.kt", '''\
         package app
@@ -5408,7 +5408,7 @@ def test_ktor_handler_neighbouring_lambda_stays_on_the_enclosing_function(tmp_pa
 
 
 def test_ktor_handler_reference_to_an_overloaded_function_uses_the_merged_span(tmp_path):
-    # X3: a reference target's span is the merged record's (first overload's
+    # A reference target's span is the merged record's (first overload's
     # line, last overload's end line) -- what the resolver and the flow
     # tracer hold.
     _write(tmp_path, "Application.kt", '''\
@@ -5445,7 +5445,7 @@ def test_ktor_handler_reference_to_an_overloaded_function_uses_the_merged_span(t
 
 
 def test_ktor_handler_wrapped_callback_is_isolated(tmp_path):
-    # Ruling Q: a parenthesized named lambda argument is a lambda argument --
+    # A parenthesized named lambda argument is a lambda argument --
     # its body is collected as the handler, never on the enclosing function.
     _write(tmp_path, "Application.kt", '''\
         package app
@@ -5476,7 +5476,7 @@ def test_ktor_handler_wrapped_callback_is_isolated(tmp_path):
 
 
 def test_ktor_handler_annotated_verb_callback_is_isolated(tmp_path):
-    # Walk rule T (pipeline): a verb whose annotation stands on the same line
+    # A verb whose annotation stands on the same line
     # registers the route, the handler lambda is collected in isolation, and
     # the entry point's line is the verb's line.
     _write(tmp_path, "Application.kt", '''\
@@ -5508,7 +5508,7 @@ def test_ktor_handler_annotated_verb_callback_is_isolated(tmp_path):
 
 
 def test_ktor_handler_labeled_callback_is_isolated(tmp_path):
-    # Ruling Q′ (pipeline): a labeled named lambda argument is a lambda
+    # A labeled named lambda argument is a lambda
     # argument -- its body is collected as the handler, never on the
     # enclosing function.
     _write(tmp_path, "Application.kt", '''\
@@ -5576,7 +5576,7 @@ def test_ktor_handler_named_argument_callback_in_a_property_initializer_keeps_th
 
 
 # ---------------------------------------------------------------------------
-# PR 2 Task 4: extracted inputs and pinned downstream consistency.
+# Extracted inputs and pinned downstream consistency.
 
 
 def _params(analysis, name):
@@ -6026,7 +6026,7 @@ def test_ktor_placeholder_paths_generate_refuses_non_concrete(tmp_path):
     analysis = run_analysis(tmp_path)
     assert _params(analysis, "GET /opt/{id?}") == [("id", "path", False, "String")]
     assert _params(analysis, "GET /tail/{rest...}") == [("rest", "path", False, "List<String>")]
-    # [D Q2]: propose_tools drives the notes itself, matching analysis.tools.
+    # propose_tools drives the notes itself, matching analysis.tools.
     tools = {t.path: t for t in propose_tools(analysis)}
     opt, tail = tools["/opt/{id?}"], tools["/tail/{rest...}"]
     conc, blocked = tools["/conc/{id}"], tools["/blocked/<ORDERS>"]
@@ -6057,7 +6057,7 @@ def test_ktor_placeholder_paths_generate_refuses_non_concrete(tmp_path):
 
 
 def test_ktor_placeholder_paths_cut_path_is_not_exposable(tmp_path):
-    # Fix Q4: the `<…>` tail of a cut display path contains `<`, so the
+    # The `<…>` tail of a cut display path contains `<`, so the
     # existing placeholder rule makes it non-includable and non-exposable --
     # exactly like a dynamic marker -- while a whole concrete route next to
     # it is unaffected.
@@ -6161,7 +6161,7 @@ _ODD_KTOR_PATHS = (
 
 
 def test_ktor_placeholder_paths_odd_shapes_are_not_exposable(tmp_path):
-    # Fix round 1: a signature holding `}` or `:` (`{a}b?}`, `{id:?}`,
+    # A signature holding `}` or `:` (`{a}b?}`, `{id:?}`,
     # `{rest:...}`, `{id:\d+?}`) is still optional or tailcard in Ktor --
     # PathSegmentSelectorBuilder.parseParameter takes the signature from the
     # FIRST `{` to the LAST `}` -- but `_NON_CONCRETE_PARAM_RE` cannot see
@@ -6176,7 +6176,7 @@ def test_ktor_placeholder_paths_odd_shapes_are_not_exposable(tmp_path):
 
 
 def test_ktor_placeholder_paths_generate_refuses_odd_shapes(tmp_path):
-    # Fix round 1: even explicit selection can't wire an odd-signature
+    # Even explicit selection can't wire an odd-signature
     # optional/tailcard path; `generate` refuses through the same
     # exposable=False the odd-shape test pins.
     _write(tmp_path, "Application.kt", _ODD_KTOR_ROUTES)
@@ -6196,12 +6196,13 @@ def test_ktor_placeholder_paths_generate_refuses_odd_shapes(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# Checkpoint A gate fix round (findings F1-F8, rulings V-V′, W, X, Y, Z).
+# Regression tests: comment nodes, `::reference` shadow rules, unread
+# handlers, the input caps and unicode escapes.
 # ---------------------------------------------------------------------------
 
 
 def test_ktor_routing_comment_before_if_condition_is_not_a_statement():
-    # Fix F1: comment nodes are dropped from a control node's children before
+    # Comment nodes are dropped from a control node's children before
     # any indexing -- a comment ahead of an `if` condition is never a body
     # child, so the condition itself must not be read as a route statement.
     text = textwrap.dedent('''\
@@ -6251,10 +6252,10 @@ def test_ktor_routing_comment_before_if_condition_is_not_a_statement():
 
 
 def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
-    # Ruling V: a `::reference` whose simple name is declared as a local
-    # function anywhere in the same file is unresolved -- PR 1 does not index
-    # local functions, so it must not silently resolve to the top-level
-    # namesake. Ruling V′: an unresolvable reference registers no synthetic
+    # A `::reference` whose simple name is declared as a local
+    # function anywhere in the same file is unresolved -- the analyzer
+    # does not index local functions, so it must not silently resolve to the top-level
+    # namesake. An unresolvable reference registers no synthetic
     # Function at all, so the flow has no steps and carries the tracer's
     # explicit reason, and the proposal carries the unresolved-handler note.
     _write(tmp_path, "Application.kt", '''\
@@ -6282,7 +6283,7 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
     analysis = run_analysis(tmp_path)
     fns = {f.qualname: f for f in _mod(analysis, "Application.kt").functions}
     assert _params(analysis, "GET /x") == []
-    # Ruling V′: no synthetic Function for the shadowed reference -- its
+    # No synthetic Function for the shadowed reference -- its
     # query read leaks nowhere.
     assert "<GET /x>" not in fns
     # The top-level `h` keeps its own effects.
@@ -6320,7 +6321,7 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
     calls = fns["<GET /x>"].calls
     assert len(calls) == 1 and calls[0].endswith("::h")
 
-    # Ruling V, one scope more: a function declared inside a class `init { }`
+    # One scope more: a function declared inside a class `init { }`
     # block (`anonymous_initializer`) is a local name too -- `::h` must not
     # resolve to the top-level namesake ("anywhere in the file"). The
     # control row above (only a top-level `h`) must still resolve.
@@ -6354,7 +6355,7 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
     assert "<GET /y>" not in fns
     assert fns["h"].calls == ["a.one"]
 
-    # Fix C5, ruling V's scope rule: EVERYTHING below the file root that is
+    # Scope rule: EVERYTHING below the file root that is
     # not a class body is a local scope -- including a lambda or control
     # body that is not inside a function. Ktor's route scripting
     # (`Routes.kts`) holds `run { fun h() { … }; routing { … } }` at the
@@ -6384,7 +6385,7 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
         assert "<GET /x>" not in fns, rel
         assert any(e.name == "GET /x" for e in scripted.entry_points), rel
 
-    # Fix C8, ruling V extended (a): a member function of a class ENCLOSING
+    # A member function of a class ENCLOSING
     # the routing root shadows the top-level namesake -- an unqualified
     # `::h` inside a member of `App` binds to `App.h` (the implicit
     # receiver's members outrank top-level functions).
@@ -6423,7 +6424,7 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
         for r in flows["get-x"].reasons
     )
 
-    # Fix C8, ruling V extended (b): an explicitly imported name outranks a
+    # An explicitly imported name outranks a
     # same-file declaration -- `import other.pkg.h` shadows the file's `h`.
     _write(tmp_path, "Application.kt", '''\
         package app
@@ -6511,11 +6512,11 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
     calls = fns["<GET /x>"].calls
     assert len(calls) == 1 and calls[0].endswith("::h")
 
-    # Fix C7, ruling V's nested-class reset, control direction: a class
+    # Nested-class reset, control direction: a class
     # declared INSIDE the module function does not make its members local
     # names -- `::h` still names the top-level `h` (the member is `Local.h`;
-    # PR 1 does not collect classes declared inside function bodies, so the
-    # delegation alone is pinned).
+    # the analyzer does not collect classes declared inside function
+    # bodies, so the delegation alone is pinned).
     _write(tmp_path, "Application.kt", '''\
         package app
 
@@ -6543,8 +6544,8 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
     fns = {f.qualname: f for f in _mod(analysis, "Application.kt").functions}
     assert fns["<GET /x>"].calls == ["Application.kt::h"]
 
-    # Fix C10: the enclosing-class shadow is keyed by the class-like
-    # declarations' BYTE SPANS, never by names (round 2's name key invented a
+    # The enclosing-class shadow is keyed by the class-like
+    # declarations' BYTE SPANS, never by names (a name key invented a
     # shadow from a same-named class elsewhere and missed one past
     # `_member_qualname`'s cut). Measured shape (a): `A.Inner` declares `h`,
     # the routing root sits in `B.Inner` -- a different class with the same
@@ -6627,7 +6628,7 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
         for r in flows["get-x"].reasons
     )
 
-    # Companion (the security review's shape): an unqualified `::h` inside
+    # Companion shape: an unqualified `::h` inside
     # `App` names `App.Companion.h` -- the companion's members are in the
     # enclosing class's scope, so the route is shadowed even though only the
     # companion declares `h`.
@@ -6740,11 +6741,11 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
     fns = {f.qualname: f for f in _mod(analysis, "Application.kt").functions}
     assert fns["<GET /x>"].calls == ["Application.kt::h"]
 
-    # Ruling V, the truncated chain: the root search records at most
+    # The truncated chain: the root search records at most
     # `_MAX_NESTING_DEPTH` enclosing spans and marks a deeper nest with the
     # `_KTOR_CHAIN_TRUNCATED` sentinel -- such a chain leaves every
-    # unqualified reference unresolved (PR 1 does not read declarations that
-    # deep either, so the member can never be resolved to the right record;
+    # unqualified reference unresolved (the analyzer does not read
+    # declarations that deep either, so the member can never be resolved to the right record;
     # the fail-closed answer is "unresolved", not the file-level namesake).
     def nested_chain(depth: int, with_member: bool) -> None:
         lines = [
@@ -6812,7 +6813,7 @@ def test_ktor_handler_reference_to_a_local_function_is_unresolved(tmp_path):
 
 
 def test_ktor_handler_member_shadow_scales(tmp_path):
-    # Fix C10's size product: under the name-keyed design every distinct
+    # Why the shadow is span-keyed: under the name-keyed design every distinct
     # enclosing chain kept its own union of the outer class's whole member
     # set (members x nested routing classes). Span-keyed buckets make the
     # shadow check O(chain length) per reference: `Outer` with 200 members
@@ -6857,7 +6858,7 @@ def test_ktor_handler_member_shadow_scales(tmp_path):
 
 
 def test_ktor_handler_unread_handler_registers_no_function(tmp_path):
-    # Ruling V″: the N4 stub follows V′ -- a verb with neither a callback nor
+    # A verb with neither a callback nor
     # a resolvable reference (a function-typed variable, or no handler at
     # all) registers no Function, so the flow takes the tracer's explicit
     # unresolved path instead of silently reporting an unread handler.
@@ -6902,7 +6903,7 @@ def test_ktor_handler_unread_handler_registers_no_function(tmp_path):
 
 
 def test_ktor_inputs_overlong_receiver_chain_is_no_read():
-    # Ruling X: a receiver chain whose span is longer than the 400 bytes
+    # A receiver chain whose span is longer than the 400 bytes
     # `_ktor_receiver_text` reads is never a tabled read -- the visible
     # prefix of a truncated chain must not read as its first link.
     gap = " " * 400
@@ -6934,17 +6935,17 @@ def test_ktor_inputs_overlong_receiver_chain_is_no_read():
     # The visible prefix `call.request.queryParameters` is a tabled receiver,
     # but the chain continues past the gap: never a read.
     assert _params(result, "GET /prefix") == []
-    # Measured (differs from the task's expected `[]`): the whitespace here
-    # sits *between* the navigation node and the index suffix -- tree-sitter
-    # excludes it from the receiver node's span (measured span 15 bytes), so
-    # the chain genuinely is `call.parameters` and this stays a real read.
+    # The whitespace here sits *between* the navigation node and the index
+    # suffix -- tree-sitter excludes it from the receiver node's span
+    # (measured span 15 bytes), so the chain genuinely is `call.parameters`
+    # and this stays a real read.
     assert _params(result, "GET /late") == [("late", "query", False, "String?")]
     # Control: a normal spaced index on a concrete path parameter.
     assert _params(result, "GET /{id}") == [("id", "path", True, "String")]
 
 
 def test_ktor_inputs_overlong_key_is_no_read():
-    # Ruling X′: a literal input key longer than `_CALL_NAME_CAP` (120) is
+    # A literal input key longer than `_CALL_NAME_CAP` (120) is
     # not a read -- the same treatment as a dynamic key (no input listed, no
     # note). Nothing else bounds a key against the route count: 64 routes
     # sharing one 4,096-character key reached 262,528 bytes of param JSON.
@@ -7009,7 +7010,7 @@ def test_ktor_inputs_overlong_key_is_no_read():
 
 
 def test_ktor_inputs_receive_type_is_capped(tmp_path):
-    # Ruling Z: a `receive<T>` type is capped like every retained per-call
+    # A `receive<T>` type is capped like every retained per-call
     # string (`_CALL_NAME_CAP`) -- a huge type reached quadratic regexes
     # downstream.
     spaces = " " * 20_000
@@ -7038,7 +7039,7 @@ def test_ktor_inputs_receive_type_is_capped(tmp_path):
     propose_tools(analysis)
     assert time.perf_counter() - start < 0.5
 
-    # Fix C4: the comparison-recovery branch (`_generic_call_callee`'s shape)
+    # The comparison-recovery branch (`_generic_call_callee`'s shape)
     # caps like the ordinary call -- it used to report the full 20,000 chars.
     long_type = "L" * 20_000
     recovered = (
@@ -7061,10 +7062,10 @@ def test_ktor_inputs_receive_type_is_capped(tmp_path):
 
 
 def test_ktor_placeholder_paths_unicode_escapes_are_resolved(tmp_path):
-    # Ruling Y: Kotlin resolves `\uXXXX` at compile time (escaped strings
+    # Kotlin resolves `\uXXXX` at compile time (escaped strings
     # only -- a raw string has no escape_sequence nodes and stays literal),
     # so an escape spelling of a placeholder or tailcard is that text to
-    # Ktor, not source text. Ruling Y′ (fix C1): a valid surrogate PAIR is
+    # Ktor, not source text. A valid surrogate PAIR is
     # its one character; an UNPAIRED surrogate escape stays six source
     # characters -- the report's UTF-8 write cannot encode a lone surrogate,
     # and a path spelled with one is a literal nobody can call.
@@ -7120,10 +7121,10 @@ def test_ktor_placeholder_paths_unicode_escapes_are_resolved(tmp_path):
     assert "route path could not be resolved; set the real path before exposing" in lt.notes
     assert _params(analysis, "GET /raw/\\u007Bid\\u007D") == []
 
-    # Y′ pair: the two escapes are the one character they denote, on the path
+    # Surrogate pair: the two escapes are the one character they denote, on the path
     # and as a literal input key's name.
     assert _params(analysis, "GET /\U0001f600") == [("\U0001f600", "query", False, "String?")]
-    # Y′ unpaired: the six source characters stay, on every side.
+    # Unpaired surrogate: the six source characters stay, on every side.
     paths = {e.name: e.path for e in analysis.entry_points}
     assert paths["GET /x\\uD800y"] == "/x\\uD800y"
     assert paths["GET /lo\\uD83Dx"] == "/lo\\uD83Dx"
@@ -7137,7 +7138,7 @@ def test_ktor_placeholder_paths_unicode_escapes_are_resolved(tmp_path):
         {"p": [e.path for e in analysis.entry_points]}, ensure_ascii=False
     ).encode("utf-8")
 
-    # Ruling Y, pinned with Ktor's own rule (scratch/ktor-probes/ktor-3.6.2):
+    # Pinned against Ktor 3.6.2's own routing rule:
     # `RoutingPath.parse` makes every segment holding both `{` and `}` a
     # parameter segment and `parseParameter` takes everything between the
     # first `{` and the last `}` as the name -- no identifier rule. A lone
@@ -7187,7 +7188,7 @@ def _reads_body(reads: int, routes: int, prefix: str = "q") -> str:
 
 
 def test_ktor_inputs_shared_handler_reads_are_capped(tmp_path):
-    # Ruling W: a handler yields at most `_KTOR_MAX_INPUTS` (64) distinct
+    # A handler yields at most `_KTOR_MAX_INPUTS` (64) distinct
     # input reads; routes that share a handler and the same path names share
     # one list of input Param objects (own lists, own entry copies); and one
     # note per file tells the cut with the first route's line.
@@ -7235,9 +7236,9 @@ def test_ktor_inputs_shared_handler_reads_are_capped(tmp_path):
     lam_result = _analyze("Application.kt", lam)
     assert len(lam_result.entry_points[0].params) == 64
 
-    # Fix C7, ruling W composes after an earlier parse error: a file that
-    # both fails to parse (one extra closing brace after the routing block,
-    # the T4 shape) and holds a handler with 65 distinct reads carries BOTH
+    # The notes compose after an earlier parse error: a file that
+    # both fails to parse (one extra closing brace after the routing block)
+    # and holds a handler with 65 distinct reads carries BOTH
     # notes, the inputs note after the error.
     broken = (
         "package app\n\n"
@@ -7275,7 +7276,7 @@ def test_ktor_inputs_shared_handler_reads_are_capped(tmp_path):
 
 
 def test_ktor_inputs_overload_bodies_share_one_budget():
-    # Fix C6: a resolved `::handler`'s overload bodies share ONE ordered
+    # A resolved `::handler`'s overload bodies share ONE ordered
     # deduplication and ONE budget -- each body used to deduplicate and stop
     # on its own, so a repeated read crowded a new key out of the 64 and
     # fired a false cut note.
@@ -7322,14 +7323,14 @@ def test_ktor_inputs_overload_bodies_share_one_budget():
 
 
 # ---------------------------------------------------------------------------
-# PR 2 Task 5: same-file `fun Route.x()` route groups. A bare group call in
+# Same-file `fun Route.x()` route groups. A bare group call in
 # a builder body mounts the declaration under the caller's path/auth/selector;
 # unreached declarations are walked from an empty prefix after the routing
 # roots; expansion is bounded per file with notes on `parse_error`.
 # ---------------------------------------------------------------------------
 
-# The S-shape prelude (11 lines, the last one blank), so body line 1 is file
-# line 12 -- the probe's measured line oracles all sit on this offset.
+# The 11-line prelude (the last one blank), so body line 1 is file
+# line 12 -- every expected line number in the group tests assumes this offset.
 _KTOR_GROUP_IMPORTS = (
     "package app\n"
     "\n"
@@ -7351,7 +7352,7 @@ _KTOR_GROUP_O = "ktor.authenticate_optional"
 
 
 def _group_analyze(body: str, rel: str = "Application.kt"):
-    """One S-shape file: prelude + dedented body, analyzed directly."""
+    """One file: the prelude plus a dedented body, analyzed directly."""
     analyzer = kotlin.KotlinAnalyzer()
     text = _KTOR_GROUP_IMPORTS + textwrap.dedent(body).lstrip("\n")
     return analyzer.analyze(SourceFile(path=Path(rel), rel=rel, language="kotlin"), text)
@@ -7372,7 +7373,7 @@ def _ktor_rows(analysis):
 
 
 def _group_discovery(text: str):
-    """Group-task discovery seam: parse the text, run `_ktor_routes` with an
+    """Route-group discovery seam: parse the text, run `_ktor_routes` with an
     empty import table."""
     assert kotlin.available()
     tree = kotlin._PARSER.parse(text.encode("utf-8"))
@@ -7380,7 +7381,7 @@ def _group_discovery(text: str):
 
 
 def test_ktor_groups_basic_source_line():
-    # S1: the group's verb keeps its DEFINITION line (19), not the call line.
+    # The group's verb keeps its DEFINITION line (19), not the call line.
     result = _group_analyze('''\
         fun Application.module() {
             routing {
@@ -7397,7 +7398,7 @@ def test_ktor_groups_basic_source_line():
 
 
 def test_ktor_groups_nested():
-    # S2: a group calling a group inside a literal prefix.
+    # A group calling a group inside a literal prefix.
     result = _group_analyze('''\
         fun Application.module() {
             routing {
@@ -7420,7 +7421,7 @@ def test_ktor_groups_nested():
 
 
 def test_ktor_groups_repeated_prefixes():
-    # S3: the same group under two prefixes gives two occurrences, each with
+    # The same group under two prefixes gives two occurrences, each with
     # its own synthetic function.
     result = _group_analyze('''\
         fun Application.module() {
@@ -7444,7 +7445,7 @@ def test_ktor_groups_repeated_prefixes():
 
 
 def test_ktor_groups_uncalled():
-    # S6: an uncalled group is a fallback root with an empty prefix.
+    # An uncalled group is a fallback root with an empty prefix.
     result = _group_analyze('''\
         fun Application.module() {
             routing {
@@ -7461,7 +7462,7 @@ def test_ktor_groups_uncalled():
 
 
 def test_ktor_groups_only_definitions():
-    # S7: a file with groups but no routing block is still read (the old
+    # A file with groups but no routing block is still read (the old
     # text gate skipped it whole).
     result = _group_analyze('''\
         fun Route.a() {
@@ -7482,7 +7483,7 @@ def test_ktor_groups_only_definitions():
 
 
 def test_ktor_groups_called_no_fallback():
-    # S8: a called group is mounted, never also emitted unprefixed; the
+    # A called group is mounted, never also emitted unprefixed; the
     # call-site verb keeps its own entry.
     result = _group_analyze('''\
         fun Application.module() {
@@ -7504,7 +7505,7 @@ def test_ktor_groups_called_no_fallback():
 
 
 def test_ktor_groups_cross_file(tmp_path):
-    # S12: the callee lives in another file -- no guessed prefix, no entry
+    # The callee lives in another file -- no guessed prefix, no entry
     # from it; its own file still reports it as a fallback root.
     (tmp_path / "Application.kt").write_text(
         _KTOR_GROUP_IMPORTS
@@ -7540,7 +7541,7 @@ def test_ktor_groups_cross_file(tmp_path):
 
 
 def test_ktor_groups_ambiguous():
-    # S13: two same-file Route-receiver declarations with one name are
+    # Two same-file Route-receiver declarations with one name are
     # ambiguous -- both calls skip, both definitions emit as fallbacks, and
     # the note names the call line exactly once.
     result = _group_analyze('''\
@@ -7567,7 +7568,7 @@ def test_ktor_groups_ambiguous():
 
 
 def test_ktor_groups_other_receiver():
-    # S14: the name exists only on another receiver -- no expansion, no
+    # The name exists only on another receiver -- no expansion, no
     # entry, no note.
     result = _group_analyze('''\
         fun Application.module() {
@@ -7586,7 +7587,7 @@ def test_ktor_groups_other_receiver():
 
 
 def test_ktor_groups_qualified():
-    # S15: `this.x()` is never a group call; the definition emits unprefixed
+    # `this.x()` is never a group call; the definition emits unprefixed
     # as a fallback.
     result = _group_analyze('''\
         fun Application.module() {
@@ -7604,7 +7605,7 @@ def test_ktor_groups_qualified():
 
 
 def test_ktor_groups_arguments():
-    # S16: arguments neither pick nor block a declaration.
+    # Arguments neither pick nor block a declaration.
     result = _group_analyze('''\
         fun Application.module() {
             routing {
@@ -7621,7 +7622,7 @@ def test_ktor_groups_arguments():
 
 
 def test_ktor_groups_inherited_auth():
-    # S4: the group call rides inside authenticate { } -- the marker
+    # The group call rides inside authenticate { } -- the marker
     # inherits into the group body and restores at the boundary.
     result = _group_analyze('''\
         fun Application.module() {
@@ -7641,9 +7642,9 @@ def test_ktor_groups_inherited_auth():
 
 
 def test_ktor_groups_inputs_per_prefix(tmp_path, monkeypatch):
-    # S5: one source handler lambda under three prefixes -- one handler
-    # record (T9, no second allocation), collected once by the Pass 2 walk
-    # (N6; never by the N8 safety net), one raw-input scan, exactly two
+    # One source handler lambda under three prefixes: one handler
+    # record (no second allocation), collected once by the main walk
+    # (never by the safety net), one raw-input scan, exactly two
     # classified-cache misses (the /b and /c routes share `path_names`),
     # and three distinct params lists.
     body = '''\
@@ -7700,10 +7701,11 @@ def test_ktor_groups_inputs_per_prefix(tmp_path, monkeypatch):
         ("GET /c", 20, [_KTOR_GROUP_Q], []),
     ]
     # The assertions below pin the collection bound (one record, one scan, two cache misses), not a guarantee.
-    assert len(records) == 1  # ONE _KtorHandler record (N5, T9)
+    assert len(records) == 1  # exactly ONE _KtorHandler record
     assert records[0].collected is True
-    # Zero N8 collections: the record's body never reaches `_collect_calls`
-    # (the Pass 2 walk swaps the outputs in place). Compared by byte span --
+    # Zero safety-net collections: the record's body never reaches
+    # `_collect_calls` (the main walk swaps the outputs in place).
+    # Compared by byte span --
     # tree-sitter nodes are never compared by identity.
     body_span = (records[0].body.start_byte, records[0].body.end_byte)
     assert not any((node.start_byte, node.end_byte) == body_span for node in collect_bodies)
@@ -7720,7 +7722,7 @@ def test_ktor_groups_inputs_per_prefix(tmp_path, monkeypatch):
 
 
 def test_ktor_groups_unrooted_cycle():
-    # S9: a -> b -> a with no routing root -- a's fallback walk enters b;
+    # Cycle a -> b -> a with no routing root -- a's fallback walk enters b;
     # b's call back to a is the active-span cycle (silent). Exactly one
     # counted expansion, pinned by the rows: b emits only /from-b (its own
     # empty-prefix fallback never runs because a's walk entered it).
@@ -7742,7 +7744,7 @@ def test_ktor_groups_unrooted_cycle():
 
 
 def test_ktor_groups_rooted_cycle():
-    # S10: routing { a() } with a -> b -> a -- both groups are entered by
+    # `routing { a() }` with a -> b -> a -- both groups are entered by
     # calls (two counted expansions), the back edge is silent.
     result = _group_analyze('''\
         fun Application.module() {
@@ -7766,8 +7768,8 @@ def test_ktor_groups_rooted_cycle():
 
 
 def _fan_group_file(levels: int = 5, fan: int = 3) -> str:
-    # The probe's fan_files(5, 3): 121 groups, each level-k group calling
-    # the three level-(k+1) groups it fans out to.
+    # 121 groups (5 levels, fan-out 3): each level-k group below the last
+    # calls the three level-(k+1) groups it fans out to.
     lines = ["fun Application.module() {", "    routing {", "        f0_0()", "    }", "}"]
     for depth in range(levels):
         width = fan ** depth
@@ -7784,7 +7786,7 @@ def _fan_group_file(levels: int = 5, fan: int = 3) -> str:
 
 
 def test_ktor_groups_fanout_budget():
-    # S11: 121 groups; the first 64 nodes of the tree's preorder are entered
+    # 121 groups; the first 64 nodes of the tree's preorder are entered
     # by calls, then the budget cuts in at f2_4's third call (line 78) and
     # the other 57 groups report themselves as fallback roots.
     result = _group_analyze(_fan_group_file())
@@ -7802,7 +7804,7 @@ def test_ktor_groups_fanout_budget():
 
 
 def _chain_group_file() -> str:
-    # The probe's chain_files(): g0 calls g1 ... g69; each body has one verb
+    # A 70-long call chain: g0 calls g1 ... g69; each body has one verb
     # on its own line.
     lines = ["fun Application.module() {", "    routing {", "        g0()", "    }", "}"]
     for i in range(70):
@@ -7816,7 +7818,7 @@ def _chain_group_file() -> str:
 
 
 def test_ktor_groups_chain_budget():
-    # S11b: a 70-long call chain -- exactly 64 expansions by calls, then the
+    # A 70-long call chain -- exactly 64 expansions by calls, then the
     # budget note at g63's call (line 335); g64..g69 report themselves from
     # fallback walks at the empty prefix.
     result = _group_analyze(_chain_group_file())
@@ -7829,7 +7831,7 @@ def test_ktor_groups_chain_budget():
 
 
 def test_ktor_groups_reference():
-    # S17: the group body's ::reference resolves in the DECLARATION's scope;
+    # The group body's ::reference resolves in the DECLARATION's scope;
     # the synthetic function points at the target definition and the call
     # site stays the verb line.
     result = _group_analyze('''\
@@ -7856,7 +7858,7 @@ def test_ktor_groups_reference():
 
 
 def test_ktor_groups_local_shadow():
-    # S18: a local function inside the routing lambda shadows the group name
+    # A local function inside the routing lambda shadows the group name
     # at the call site -- both calls diagnose once, the definition reports
     # itself as a fallback root.
     result = _group_analyze('''\
@@ -7878,7 +7880,7 @@ def test_ktor_groups_local_shadow():
 
 
 def test_ktor_groups_member_dispatch():
-    # S19: a member extension mounts only inside its declaring class's
+    # A member extension mounts only inside its declaring class's
     # chain. The call outside Plugins diagnoses once; the call inside
     # Plugins.inside mounts; the group body's ::target is shadowed by the
     # Plugins member of the same name (definition scope), so the /inside
@@ -7943,7 +7945,7 @@ def test_ktor_groups_member_dispatch():
 
 
 def test_ktor_groups_inherited_method():
-    # S20: the group body inherits the caller's method selector -- `handle`
+    # The group body inherits the caller's method selector -- `handle`
     # under method(HttpMethod.Post) proves it.
     result = _group_analyze('''\
         fun Application.module() {
@@ -7977,8 +7979,8 @@ def test_ktor_groups_inherited_method():
 def test_ktor_groups_restore_state():
     # State across a group entry and its leave: the caller's path, selector
     # and markers restore exactly; the group's own nest resets and restores
-    # the builder depth. L7's `POST /p` is the SECOND registration of that
-    # base (the group's L20 `handle` emitted first), pinning the walk order.
+    # the builder depth. The `POST /p` at generated line 7 is the SECOND registration of that
+    # base (the group's line-20 `handle` emitted first), pinning the walk order.
     text = "\n".join([
         "fun app() {",
         "    routing {",
@@ -8018,8 +8020,8 @@ def test_ktor_groups_restore_state():
 
 
 def test_ktor_groups_definition_locals_and_effects():
-    # The group body's lambda is collected in the group's own Pass 2 body
-    # walk: the request effect lands on each synthetic handler function and
+    # The group body's lambda is collected in the group's own body walk:
+    # the request effect lands on each synthetic handler function and
     # on neither builder function (`app` nor `g`).
     text = "\n".join([
         'fun app(repo: CallerRepo) { routing { route("/a") { g() }; route("/b") { g() } } }',
@@ -8041,7 +8043,8 @@ def test_ktor_groups_definition_locals_and_effects():
 
 
 def test_ktor_groups_boundary_slash_carry():
-    # Q4 carry across a group entry: the incoming 255-character state with
+    # The composed state carries across a group entry: the incoming
+    # 255-character state with
     # two trailing slashes grows through the group's `route("///")` to 257
     # with four trailing slashes; the three empty builders and the empty
     # verb drop all four (each extend drops one), so the inner verb emits
@@ -8090,7 +8093,7 @@ def test_ktor_groups_cut_prefix_recovers():
 
 
 def test_ktor_groups_builder_depth_reset_restore():
-    # C8: the builder depth restarts inside a group and restores on leave.
+    # The builder depth restarts inside a group and restores on leave.
     # Variant A's group holds a 65-deep nest of its own, so the group's own
     # cap fires at its line 201 before the caller's depth-64 sibling can
     # report line 68; variant B's group is flat, so the sibling reports.
@@ -8162,7 +8165,7 @@ def test_ktor_groups_unrecognized_receivers_and_calls():
 
 
 def test_ktor_groups_nested_routing_not_new_root():
-    # T2: a routing block inside a group body is that body's builder
+    # A routing block inside a group body is that body's builder
     # statement, never an independent routing root.
     text = (
         'fun app() { routing { route("/p") { g() } } }\n'
@@ -8174,7 +8177,7 @@ def test_ktor_groups_nested_routing_not_new_root():
 
 
 def test_ktor_groups_local_definition_not_root():
-    # Q11c: executable-scope declarations are never indexed -- neither the
+    # Executable-scope declarations are never indexed -- neither the
     # verb lambda's local group nor the group body's local group is a
     # fallback root.
     text = (
@@ -8188,7 +8191,7 @@ def test_ktor_groups_local_definition_not_root():
 
 def test_ktor_groups_scope_chain_truncation():
     # 65 enclosing classes: the occurrence carries 64 real spans plus the
-    # sentinel, the reference fails closed, and PR 1's own declaration-cap
+    # sentinel, the reference fails closed, and the declaration-cap
     # note is the only note.
     lines = ["fun target() { }"]
     lines += [f"class C{i} {{" for i in range(1, 66)]  # L2-L66
@@ -8255,9 +8258,9 @@ def test_ktor_groups_non_ktor_route_text():
 
 
 def test_ktor_groups_local_class_not_indexed():
-    # Fix round 1 (Q11c): a `fun Route.x()` declared inside a class that
+    # A `fun Route.x()` declared inside a class that
     # itself sits in executable scope is NOT indexed as a group -- only the
-    # literal routes remain, no note. Ruling V's `member` classification of
+    # literal routes remain, no note. The `member` classification of
     # the class body is untouched; only group indexing needs the executable
     # ancestry.
     text_a = (
@@ -8295,7 +8298,7 @@ def test_ktor_groups_local_class_not_indexed():
 
 
 def _statement_budget_lines(with_small_mount: bool) -> list[str]:
-    # Fix round 1 (T11) fixtures: 64 one-line mounts of `big()` (100 verbs),
+    # Fixtures: 64 one-line mounts of `big()` (100 verbs),
     # optionally followed by one `route("/pre") { small() }` mount.
     lines = ["fun app() {", "    routing {"]
     lines.extend(f'    route("/m{n}") {{ big() }}' for n in range(64))
@@ -8308,9 +8311,9 @@ def _statement_budget_lines(with_small_mount: bool) -> list[str]:
 
 
 def test_ktor_groups_statement_budget():
-    # Fix round 1 (T11): mounts m0..m39 read all 100 statements (4,000);
+    # Mounts m0..m39 read all 100 statements (4,000);
     # m40 reads 96 verbs (lines 70-165) and the verb on line 166 is the
-    # first denied. Fix round 2: m0..m39 read `big` WHOLE, so its span is
+    # first denied. m0..m39 read `big` WHOLE, so its span is
     # entered at their leaves -- the fallback never re-reads it (no
     # unprefixed copy of a called group): exactly 4,096 entries, one note.
     text = "\n".join(_statement_budget_lines(False))
@@ -8327,10 +8330,10 @@ def test_ktor_groups_statement_budget():
 
 
 def test_ktor_groups_statement_budget_denies_a_later_mount():
-    # Fix round 1 (T11): after the cut (line 167, big's 97th verb) a LATER
+    # After the cut (line 167, big's 97th verb) a LATER
     # mount is denied too -- `route("/pre") { small() }` on line 67 never
     # expands small, so only the fallback row `GET /b` (line 174) exists
-    # and there is NO `GET /pre/b`. Fix round 2: big's rows are the 4,096
+    # and there is NO `GET /pre/b`. big's rows are the 4,096
     # mounted rows only (read whole by mounts 1-40, no fallback copy).
     text = "\n".join(_statement_budget_lines(True) + ["", "fun Route.small() {", '    get("/b") { }', "}"])
     result = _analyze("Application.kt", text)
@@ -8347,7 +8350,7 @@ def test_ktor_groups_statement_budget_denies_a_later_mount():
 
 
 def test_ktor_groups_statement_budget_first_mount_cut_falls_back():
-    # Fix round 2 pin: the FIRST (and only) mount is cut at line 4099, so
+    # Pinned: the FIRST (and only) mount is cut at line 4099, so
     # big is never read whole -- its span is not entered and the fallback
     # re-reads all 5,000 verbs from the empty state. 4,096 mounted + 5,000
     # fallback rows = 9,096 entries: paths /v0../v4095 exist twice (the
@@ -8375,7 +8378,7 @@ def test_ktor_groups_statement_budget_first_mount_cut_falls_back():
 
 
 def test_ktor_groups_statement_budget_spares_fallbacks():
-    # Fix round 1 (T11): 1,500 uncalled groups x 3 verbs = 4,500 statements
+    # 1,500 uncalled groups x 3 verbs = 4,500 statements
     # read by FALLBACK walks -- never charged (mount_depth == 0), so the
     # budget is never reached and every literal route reports itself.
     lines = ["fun app() { routing { } }", ""]
@@ -8403,7 +8406,7 @@ def test_ktor_groups_statement_budget_spares_fallbacks():
 
 
 def test_ktor_groups_expansion_budget_denial_adds_no_statement_note():
-    # Fix round 1 (T11): the two budgets are independent and only one
+    # The two budgets are independent and only one
     # fires. 64 `g{N}()` expansions charge 64 statements (64 bodies x 1
     # verb each -- never 4,096); the 65th call `h()` hits the EXPANSION
     # budget, so the expansion note is the only note and h reports itself
@@ -8425,7 +8428,7 @@ def test_ktor_groups_expansion_budget_denial_adds_no_statement_note():
 
 
 def test_ktor_groups_unresolved_imported_namesake():
-    # T3(c) disjunct, measured pin: a name that is an explicit import
+    # Measured pin: a name that is an explicit import
     # blocks resolution even though a same-file group declaration exists.
     result = _analyze(
         "A.kt",
@@ -8440,7 +8443,7 @@ def test_ktor_groups_unresolved_imported_namesake():
 
 
 def test_ktor_groups_unresolved_top_level_namesake():
-    # T3(c) disjunct, measured pin: a known non-group top-level namesake
+    # Measured pin: a known non-group top-level namesake
     # blocks resolution -- the call under /m is never expanded (no /m/x),
     # and Application.x's body is no routing root (no /app); only the
     # fallback reports the group itself.
@@ -8457,7 +8460,7 @@ def test_ktor_groups_unresolved_top_level_namesake():
 
 
 def test_ktor_groups_unresolved_member_namesake():
-    # T3(c) disjunct, measured pin: a non-group member namesake in the
+    # Measured pin: a non-group member namesake in the
     # calling scope's class chain blocks resolution (C.helpers wins over
     # the top-level group; no /r/h, only the fallback row).
     result = _analyze(
@@ -8475,7 +8478,7 @@ def test_ktor_groups_unresolved_member_namesake():
 
 
 def test_ktor_groups_unresolved_bodyless():
-    # T3(c) disjunct, measured pin: a bodyless declaration stays in the
+    # Measured pin: a bodyless declaration stays in the
     # index (ambiguity, blocks resolution) but is never a fallback root --
     # interface members and abstract members alike deny the call.
     first = _analyze(
@@ -8504,7 +8507,7 @@ def test_ktor_groups_unresolved_bodyless():
 
 
 def test_ktor_groups_unresolved_bodyless_inside_class():
-    # T3(c) bodyless disjunct, measured pin, called from INSIDE the
+    # Bodyless measured pin, called from INSIDE the
     # declaring class's own chain: there the declaring-class disjunct holds
     # too, so only the bodyless disjunct (`entry.stmts is None`) can deny
     # the call. A bodyless member is never walked: it stays in the index,
@@ -8535,10 +8538,10 @@ def test_ktor_groups_unresolved_bodyless_inside_class():
 
 
 def test_ktor_groups_complete_mount_has_no_fallback_copy():
-    # Fix round 3 (R1): `entered` means READ WHOLE UNDER A MOUNT. The cut
-    # can be recorded at a call denial (file 1, `(e2)`) or inside a NESTED
-    # expansion (file 2) while the enclosing body itself was read whole --
-    # such a body must NOT get an unprefixed fallback copy.
+    # `entered` means READ WHOLE UNDER A MOUNT. The cut can be recorded at a
+    # call denial (file 1: the statement budget denies the call) or inside a
+    # NESTED expansion (file 2) while the enclosing body itself was read whole
+    # -- such a body must NOT get an unprefixed fallback copy.
 
     # File 1: fill reads whole (4,094 verbs); x's second statement `y()`
     # is denied at the call site, but x's body was read whole -> NO /x row.
@@ -8600,10 +8603,10 @@ def test_ktor_groups_complete_mount_has_no_fallback_copy():
 
 
 def test_ktor_groups_unresolved_truncated_declaration():
-    # Fix round 3 (R2): a group declared 65 classes deep carries the
+    # A group declared 65 classes deep carries the
     # truncation sentinel in its OWN chain (`declaring_class` is None
     # there), so the member-dispatch check is skipped -- the call must
-    # fail closed (C2): unresolved, fallback only, NO /m/d.
+    # fail closed: unresolved, fallback only, NO /m/d.
     lines = ['fun app() { routing { route("/m") { deep() } } }']
     lines.extend(f"class C{n} {{" for n in range(1, 66))
     lines.append('    fun Route.deep() { get("/d") { } }')
@@ -8617,9 +8620,9 @@ def test_ktor_groups_unresolved_truncated_declaration():
 
 
 def test_ktor_groups_notes_after_the_budgets():
-    # Verifier T-a pin: after the expansion budget denies the repeated
-    # g0() call, the diagnosis branches still fire -- ambiguous and
-    # unresolved notes follow in first-occurrence order.
+    # After the expansion budget denies the repeated g0() call, the
+    # diagnosis branches still fire -- ambiguous and unresolved notes follow
+    # in first-occurrence order.
     lines = ["fun app() {", "    routing {"]
     lines.extend(f"        g{n}()" for n in range(64))
     lines.extend(["        g0()", "        dup()", "        loc()", "    }", "}"])
@@ -8659,10 +8662,10 @@ def test_ktor_groups_notes_after_the_budgets():
 
 
 def test_ktor_groups_unresolved_truncated_chain():
-    # T3(c) disjunct, measured pin: any group call under a truncated
-    # caller chain is unresolved (fail-closed, C2) even for a top-level
+    # Measured pin: any group call under a truncated
+    # caller chain is unresolved (fail-closed) even for a top-level
     # group -- only the fallback reports /x. The group note is recorded at
-    # discovery time, BEFORE PR 1's declaration-cap note, so parse_error
+    # discovery time, BEFORE the declaration-cap note, so parse_error
     # holds both in that order.
     lines = ['fun Route.x() { get("/x") { } }']
     lines.extend(f"class C{n} {{" for n in range(1, 66))
@@ -8677,15 +8680,15 @@ def test_ktor_groups_unresolved_truncated_chain():
 
 
 # ---------------------------------------------------------------------------
-# PR 2, Task 6: the four Ktor `HttpClient` client calls the shared JVM
+# The four Ktor `HttpClient` client calls the shared JVM
 # tables do not know (patch / submitForm / webSocket / webSocketSession)
-# and a constructor call with a trailing config block (Q12). Every fixture
+# and a constructor call with a trailing config block. Every fixture
 # and expected value below was measured on tree-sitter-kotlin 1.1.0.
 # ---------------------------------------------------------------------------
 
 
 def test_ktor_client_additions_and_pr1_baseline():
-    # T1: PR 1's get/post/put/delete baseline stays byte-identical and the
+    # The get/post/put/delete baseline stays byte-identical and the
     # four additions land beside it; a repeated call name keeps its first
     # call_sites line, and the no-paren webSocketSession form still records.
     result = _analyze("X.kt", '''\
@@ -8909,7 +8912,7 @@ _KTOR_CLIENT_RECEIVER_CASES = [
     ids=[case[0] for case in _KTOR_CLIENT_RECEIVER_CASES],
 )
 def test_ktor_client_receiver_evidence(label, qualname, line, detail, calls, code):
-    # T2 ([AB]): the additions key on PR 1's receiver evidence alone -- every
+    # The additions key on receiver evidence alone -- every
     # typed path (declared parameter, constructor/lateinit property, nullable
     # receiver, inferred local/property, alias, wildcard, fully qualified, no
     # import) classifies `patch` as a write and records the same qualified
@@ -8923,7 +8926,7 @@ def test_ktor_client_receiver_evidence(label, qualname, line, detail, calls, cod
 
 
 def test_ktor_client_constructor_config_block_is_inferred():
-    # T3 (Q12): `_constructor_type` sees through a trailing config block --
+    # `_constructor_type` sees through a trailing config block --
     # a top-level property, a class property, a function local, a handler
     # local, the block-only form and a comment before the block are all
     # inferred; the `.apply { }` chain is not: `chained.put` has no effect.
@@ -9038,7 +9041,7 @@ def test_ktor_client_constructor_unwrap_requires_a_trailing_lambda():
 
 
 def test_ktor_client_constructor_unwrap_ignores_a_line_comment():
-    # Closure pin (Nit 2): a line comment between the constructor call and a
+    # Closure pin: a line comment between the constructor call and a
     # block that starts on the next line is what the grammar produces for
     # `[call_expression, line_comment, annotated_lambda]`; both comment node
     # types are skipped, so the client is still inferred.
@@ -9063,7 +9066,7 @@ def test_ktor_client_constructor_unwrap_ignores_a_line_comment():
 
 
 def test_ktor_client_untyped_receiver_has_no_effect():
-    # T4 (holds today; guards scope): a factory result, an `as` cast and
+    # Holds today; guards scope: a factory result, an `as` cast and
     # `createClient { }` give the analyzer no receiver type -- every call is
     # recorded, none classified.
     result = _analyze("X.kt", '''\
@@ -9100,7 +9103,7 @@ def test_ktor_client_untyped_receiver_has_no_effect():
 
 
 def test_ktor_client_same_name_project_type_has_no_effect():
-    # T5 (holds today; R5 guards scope): this file's own `HttpClient` class
+    # Holds today; guards scope: this file's own `HttpClient` class
     # shadows the framework type -- none of the five functions gets an effect.
     result = _analyze("X.kt", '''\
         package app
@@ -9135,7 +9138,7 @@ def test_ktor_client_same_name_project_type_has_no_effect():
 
 
 def test_ktor_client_server_websockets_have_no_effect():
-    # T6 (holds today; guards scope): a server webSocket/webSocketRaw -- bare
+    # Holds today; guards scope: a server webSocket/webSocketRaw -- bare
     # in `routing { }` or in a `fun Route.x()` group -- is not a client call.
     result = _analyze("X.kt", '''\
         package app
@@ -9181,7 +9184,7 @@ def test_ktor_client_server_websockets_have_no_effect():
 
 
 def test_ktor_client_unix_socket_has_no_effect():
-    # T7 (holds today; guards scope): `unixSocket` configures an
+    # Holds today; guards scope: `unixSocket` configures an
     # `HttpRequestBuilder` -- it appears in no table and is never classified;
     # the surrounding `get`s keep their effects.
     result = _analyze("X.kt", '''\
@@ -9250,8 +9253,8 @@ _KTOR_CLIENT_DETAIL_CASES = [
     ids=[case[0] for case in _KTOR_CLIENT_DETAIL_CASES],
 )
 def test_ktor_client_detail_is_the_first_string_argument(label, argument, detail):
-    # T8: the three additions get exactly the detail `post` gets -- PR 1's
-    # first-string-argument rule, never evaluated (the R4 gate decides what
+    # The three additions get exactly the detail `post` gets -- the
+    # first-string-argument rule, never evaluated (the evaluation gate decides what
     # a SQL-looking first argument yields, and no argument is read for the op).
     code = f'''\
         package app
@@ -9276,7 +9279,7 @@ def test_ktor_client_detail_is_the_first_string_argument(label, argument, detail
 
 
 def test_ktor_client_detail_with_blocks_and_multiline_arguments():
-    # T9: a request-builder block is never read for the op; a labeled first
+    # A request-builder block is never read for the op; a labeled first
     # argument on its own line is read like any other.
     result = _analyze("X.kt", '''\
         package app
@@ -9308,7 +9311,7 @@ def test_ktor_client_detail_with_blocks_and_multiline_arguments():
 
 
 def test_ktor_client_unevaluated_calls_and_shared_tables():
-    # T10 (holds today; guards scope): head/options/query/request/prepareGet/
+    # Holds today; guards scope: head/options/query/request/prepareGet/
     # preparePost are recorded, never classified; a request-builder block is
     # not read (`get` stays a read of its first argument); other JVM clients
     # keep the shared tables -- RestClient.patch no effect, RestClient.post
@@ -9362,7 +9365,7 @@ def test_ktor_client_unevaluated_calls_and_shared_tables():
 
 
 def test_ktor_client_effects_reach_flows(tmp_path):
-    # T11: the whole pipeline -- a config-block client (Q12) feeding Ktor
+    # The whole pipeline -- a config-block client feeding Ktor
     # handlers; `run_analysis` returns entry points sorted by name, and each
     # write's flow risk, reasons and effect steps.
     _write(tmp_path, "Application.kt", '''\
@@ -9467,7 +9470,7 @@ def test_ktor_client_effects_reach_flows(tmp_path):
     ]
 
 
-# PR 2 Task 7: the `ktor` framework tag. A file is tagged when an import path
+# The `ktor` framework tag. A file is tagged when an import path
 # starts `io.ktor.` (explicit or wildcard) or the discovery walked a routing
 # root; the root-manifest scan (`fw_detect.from_manifests`) recognizes the
 # `io.ktor` marker in pom.xml / build.gradle / build.gradle.kts at the project
@@ -10115,18 +10118,19 @@ def test_ktor_framework_summary_unions_files_and_manifests(tmp_path):
 
 
 # ---------------------------------------------------------------------------
-# PR 2 Task 8: the Ktor parser-coverage guard. On a file whose ORIGINAL parse
+# The Ktor parser-coverage guard. On a file whose ORIGINAL parse
 # has errors, a report-only lexical scan over quote-preserving text names the
 # lost literal-path verb lines of visible `routing` / `fun Route.…` regions
 # and appends the coarse path-less clause. Every test pins the entry inventory
 # as well as the exact `parse_error` string: a suffix alone could pass if the
-# guard changed what is emitted. P and C are exactly the design's strings.
+# guard changed what is emitted. P and C are exactly the expected strings.
 # ---------------------------------------------------------------------------
 
 _KTOR_GUARD_P = "tree-sitter reported syntax errors; parsed partially"
 _KTOR_GUARD_C = "; Ktor routes without a path literal in this file were not checked"
 
-# A lines 1-10: the surviving root (issue #25, measured S9) and the blank line.
+# Fixture A, lines 1-10: the root that survives the parse loss of
+# tree-sitter-grammars/tree-sitter-kotlin#25, and the blank line.
 _KTOR_GUARD_A_HEAD = (
     "package app\n"
     "\n"
@@ -10156,7 +10160,7 @@ def _ktorg_entries(result):
 
 
 def test_ktor_guard_issue25_lost_after_survivor():
-    # Fixture A (measured S9): the first `routing` survives and emits /kept;
+    # Fixture A: the first `routing` survives and emits /kept;
     # a `val` line before the verb in the second region swallows it. The
     # guard names the verb's line, not the region's.
     result = _analyze("Routes.kt", _KTOR_GUARD_A)
@@ -10167,7 +10171,7 @@ def test_ktor_guard_issue25_lost_after_survivor():
 
 
 def test_ktor_guard_context_lost_after_survivor():
-    # Fixture B (measured S10): A with a `context(...)` line before the
+    # Fixture B: A with a `context(...)` line before the
     # second declaration. Same lines and exact string under LF and BOM+CRLF
     # (the analyzer drops the BOM; coordinates count LF, not CRLF pairs).
     body = _KTOR_GUARD_A_HEAD + (
@@ -10189,7 +10193,7 @@ def test_ktor_guard_context_lost_after_survivor():
 
 
 def test_ktor_guard_openapi_nested_builder_val():
-    # Fixture D1 (the official openapi shape, minimized): a `val` line inside
+    # Fixture D (the official openapi shape, minimized): a `val` line inside
     # a NESTED `route` under `authenticate`, then the verb -- the measured
     # issue-#25 trigger. A KDoc alone does not reproduce the loss.
     body = _KTOR_GUARD_A_HEAD + (
@@ -10238,7 +10242,7 @@ def test_ktor_guard_filelisting_group():
 
 
 def test_ktor_guard_unsupported_shapes():
-    # Fixture F (measured S7): qualified, commented, string, typed, regex,
+    # Fixture F: qualified, commented, string, typed, regex,
     # websocket and path-less calls are not literal-path markers, so no lost
     # line is named even though the region is visible; the path-less verb is
     # still emitted as `GET /`. The two substitutions are equally not markers.
@@ -10335,7 +10339,7 @@ def test_ktor_guard_no_region():
 
 
 def test_ktor_guard_clean_literal_pathless_and_template():
-    # Fixtures I (measured S6) and J (measured S8): clean parses append
+    # Fixtures I and J: clean parses append
     # nothing -- the gate is the original parse flag, never the notes.
     clean_i = (
         "package app\n"
@@ -10552,7 +10556,7 @@ def test_ktor_guard_missing_line_outside_error_span():
 
 
 def test_ktor_guard_wildcard_imports_before_the_module():
-    # Fix round 1: an `import` line at file scope is one declaration unit --
+    # An `import` line at file scope is one declaration unit --
     # path, optional `.*`, optional `as alias` -- and the next line starts a
     # statement head. A `*` that ends an import line is neither operator nor
     # operand, so a module function after a wildcard import keeps its region.
@@ -10623,7 +10627,7 @@ def test_ktor_guard_wildcard_imports_before_the_module():
     assert coverage.lost_count == 1
     assert coverage.first_lost_lines == (5,)
 
-    # M-2: a group header after a wildcard import -- the guard still names
+    # A group header after a wildcard import -- the guard still names
     # the lost verb line and the coarse clause.
     group_body = (
         "package app\n"
@@ -10643,10 +10647,10 @@ def test_ktor_guard_wildcard_imports_before_the_module():
 
 
 def test_ktor_guard_spring_exclusion_isolated():
-    # SPRING_EXCLUSION_LEAK pin, composed at the two seams: A's real
+    # Spring-exclusion leak pin, composed at the two seams: A's real
     # parser-error flag and its real emitted Ktor lines, a known-function
     # span list ending before line 19, and `fun gone() = 1` there. The Ktor
-    # guard's lost lines must not feed PR 1's next-`fun` exclusion (which
+    # guard's lost lines must not feed the next-`fun` exclusion (which
     # would drop the "about 1" note); this tests the seams with controlled
     # spans, not how the parser classifies `gone`.
     body = _KTOR_GUARD_A + "fun gone() = 1\n"
@@ -10677,7 +10681,7 @@ def test_ktor_guard_spring_exclusion_isolated():
     )
 
 
-# Task 8 hostile shapes and budgets (design §6): masking plus the single
+# Hostile shapes and budgets: masking plus the single
 # region sweep is O(N) with explicit input-bounded stacks; the pins run at
 # the pure scan/mask seam with doubled-size cases and a generous 3-second
 # measured ceiling per 1 MiB seam case on this runner.
@@ -10762,7 +10766,8 @@ def test_ktor_guard_deep_linear():
 
 def test_ktor_guard_open_linear():
     # The first region never closes and sibling-looking openers pile up
-    # through EOF: O(N) time, O(D) frames, Q6 and the seen markers kept.
+    # through EOF: O(N) time, O(D) frames, the outside-region root search
+    # and the seen markers kept.
     def text_for(openers):
         return (
             "fun Application.module() {\n"
@@ -10822,7 +10827,7 @@ def test_ktor_guard_mask_linear():
 
 
 # ---------------------------------------------------------------------------
-# Fix round 2 (session 14): the strict mask's termination and broken-literal
+# The strict mask's termination and broken-literal
 # rules, the scan's bounds, root search outside regions, and the scan's
 # statement/string rules. Seam rows call
 # `_scan_ktor_guard(strip_noncode(text, ktor_guard=True), set())`.
@@ -10835,7 +10840,7 @@ def _ktorg_scan(text, emitted=()):
 
 
 def test_ktor_guard_mask_terminates_on_template_division():
-    # B1 (Critical): in a `tpl` frame a `/` that starts neither `//` nor `/*`
+    # In a `tpl` frame a `/` that starts neither `//` nor `/*`
     # is ONE masked character. The mask call runs in a child process with a
     # timeout so a regression fails instead of hanging the suite; the child
     # imports the same in-tree package (the src root the parent imported,
@@ -10884,7 +10889,7 @@ def test_ktor_guard_mask_terminates_on_template_division():
 
 
 def test_ktor_guard_broken_literal_keeps_the_next_line():
-    # B2 (and the verifier's Minor 11): a plain string never crosses a line,
+    # A plain string never crosses a line,
     # on every code path -- the mask's bulk gap hop stops at the first LF so
     # the frame pops there, and at an LF any frames nested inside a plain or
     # char literal pop down to and including it. Raw strings still cross
@@ -10904,13 +10909,13 @@ def test_ktor_guard_broken_literal_keeps_the_next_line():
     lines2 = strip_noncode(body2, ktor_guard=True).split("\n")
     assert lines2[1] == "fun Application.m() {"
     assert lines2[2] == "    routing {"
-    # C-1: the unwind covers EVERY open plain/char level -- a nested plain
+    # The unwind covers EVERY open plain/char level -- a nested plain
     # inside a template cannot leave the outer frames dangling past the line.
     body3 = 'val s = "a ${"b\nfun Application.m() {\n    routing {\n'
     lines3 = strip_noncode(body3, ktor_guard=True).split("\n")
     assert lines3[1] == "fun Application.m() {"
     assert lines3[2] == "    routing {"
-    # C-7: a `\` directly before LF consumes one character and emits one
+    # A `\` directly before LF consumes one character and emits one
     # space -- the masked line length matches the source (1:1).
     lines4 = strip_noncode('val s = "x\\\nval t = 1\n', ktor_guard=True).split("\n")
     assert lines4[0] == 'val s = "  '
@@ -10936,7 +10941,7 @@ def test_ktor_guard_broken_literal_keeps_the_next_line():
 
 
 def test_ktor_guard_mask_nested_comment_linear():
-    # B3: 250,000 nested block-comment openers with no closer between them
+    # 250,000 nested block-comment openers with no closer between them
     # (about 1 MiB) mask in one linear pass -- no search that restarts per
     # opener -- with the doubled-size check like the existing hostile pins.
     def body_for(openers):
@@ -10954,7 +10959,7 @@ def test_ktor_guard_mask_nested_comment_linear():
 
 
 def test_ktor_guard_paren_depth_linear():
-    # B4: 8,000 nested parens x 128,000 lines (the design's own depth budget)
+    # 8,000 nested parens x 128,000 lines
     # sweep in linear time -- O(1) access to the top brace frame on every
     # non-continuation LF, measured at the scan seam.
     def text_for(parens):
@@ -10973,12 +10978,12 @@ def test_ktor_guard_paren_depth_linear():
 
 
 def test_ktor_guard_routing_in_ordinary_lambda():
-    # B5 [D Q6]: outside regions root search is ON in every frame, so a
+    # Outside regions the root search is ON in every frame, so a
     # visible `routing` inside an ordinary bootstrap lambda or a control
     # body opens a region; inside a region it stays off. A verb's lambda is
     # a handler and a class body never re-enables anything.
     bodies = [
-        # I-3a: `application { routing { ... } }`
+        # `application { routing { ... } }`
         (
             (
                 "package app\n"
@@ -10996,7 +11001,7 @@ def test_ktor_guard_routing_in_ordinary_lambda():
             [],
             _KTOR_GUARD_P + "; 2 Ktor routes not parsed (lines 6, 8)" + _KTOR_GUARD_C,
         ),
-        # I-3b: `embeddedServer(...) { routing { ... } }` bootstrap
+        # `embeddedServer(...) { routing { ... } }` bootstrap
         (
             (
                 "package app\n"
@@ -11017,7 +11022,7 @@ def test_ktor_guard_routing_in_ordinary_lambda():
             + "; 2 Ktor routes not parsed (lines 6, 8)"
             + _KTOR_GUARD_C,
         ),
-        # I-3c: `if (flag) { routing { ... } }`
+        # `if (flag) { routing { ... } }`
         (
             (
                 "package app\n"
@@ -11035,7 +11040,7 @@ def test_ktor_guard_routing_in_ordinary_lambda():
             [],
             _KTOR_GUARD_P + "; 2 Ktor routes not parsed (lines 6, 8)" + _KTOR_GUARD_C,
         ),
-        # I-3d: `fun Application.module() = module { routing { ... } }`
+        # `fun Application.module() = module { routing { ... } }`
         (
             (
                 "package app\n"
@@ -11051,7 +11056,7 @@ def test_ktor_guard_routing_in_ordinary_lambda():
             [],
             _KTOR_GUARD_P + "; 2 Ktor routes not parsed (lines 5, 7)" + _KTOR_GUARD_C,
         ),
-        # I-3e: a clean region plus a broken declaration elsewhere: the
+        # A clean region plus a broken declaration elsewhere: the
         # surviving route is emitted, the coarse clause alone is appended.
         (
             (
@@ -11071,7 +11076,7 @@ def test_ktor_guard_routing_in_ordinary_lambda():
             [("GET", "/a", 6)],
             _KTOR_GUARD_P + "; about 1 other declaration not parsed" + _KTOR_GUARD_C,
         ),
-        # R-a: a named lambda argument outside a region is a root.
+        # A named lambda argument outside a region is a root.
         (
             (
                 "package app\n"
@@ -11091,7 +11096,7 @@ def test_ktor_guard_routing_in_ordinary_lambda():
             + "; 1 Ktor route not parsed (line 7)"
             + _KTOR_GUARD_C,
         ),
-        # R-b: a `when` arm body outside a region admits a root.
+        # A `when` arm body outside a region admits a root.
         (
             (
                 "package app\n"
@@ -11116,14 +11121,14 @@ def test_ktor_guard_routing_in_ordinary_lambda():
 
 
 def test_ktor_guard_scan_string_and_regex_rules():
-    # m1: in the strict mask a template expression's nested strings' and
+    # In the strict mask a template expression's nested strings' and
     # comments' delimiters are masked, so the scanner sees ONE string token
     # and a verb line after a raw-in-template line is never swallowed.
     assert _ktorg_scan('routing {\nget("/a ${f("x")}/b") { }\n}\n') == (True, 1, (2,))
     assert _ktorg_scan(
         'routing {\nval t = "a ${"""b"""}"\nget("/lost") { }\n}\n'
     ) == (True, 1, (3,))
-    # m2: regex evidence for a `route(...)` builder is exactly what the
+    # Regex evidence for a `route(...)` builder is exactly what the
     # analyzer's own `_ktor_regex_path` rejects -- every spelling leaves the
     # body opaque, so nothing under it is named.
     for rx in (
@@ -11138,7 +11143,7 @@ def test_ktor_guard_scan_string_and_regex_rules():
             0,
             (),
         ), rx
-    # m3: a direct `build = {` argument of a recognized builder call opens a
+    # A direct `build = {` argument of a recognized builder call opens a
     # builder body that inherits the region.
     assert _ktorg_scan(
         'routing {\nroute("/p", build = { get("/q") { } })\n}\n'
@@ -11146,14 +11151,14 @@ def test_ktor_guard_scan_string_and_regex_rules():
     assert _ktorg_scan(
         'routing {\nauthenticate(build = { get("/u") { } })\n}\n'
     ) == (True, 1, (2,))
-    # C-3: a multi-line raw string nested in a plain string's template is not
+    # A multi-line raw string nested in a plain string's template is not
     # cut at its first LF -- the lines inside it stay string-masked and the
     # real verb after the literal closes is named (the parser accepts the
     # shape: has_error is False).
     assert _ktorg_scan(
         'routing {\n    val s = "p ${"""q\n    get("/y") { }\n    """}"\n    get("/lost") { }\n}\n'
     ) == (True, 1, (5,))
-    # R-d: a regex route spelled with an identifier path and `.toRegex()` is
+    # A regex route spelled with an identifier path and `.toRegex()` is
     # regex evidence without a string literal.
     assert _ktorg_scan(
         'routing {\n    route(pattern.toRegex()) {\n        get("/x") { }\n    }\n}\n'
@@ -11161,7 +11166,7 @@ def test_ktor_guard_scan_string_and_regex_rules():
 
 
 def test_ktor_guard_scan_statement_rules():
-    # m4: after an operator token the statement continues -- no statement
+    # After an operator token the statement continues -- no statement
     # head until `;`, `}` or `->`.
     for op in ("?:", "+", "-"):
         assert _ktorg_scan('routing {\nval a = b\n%s get("/y") { }\n}\n' % op) == (
@@ -11174,10 +11179,10 @@ def test_ktor_guard_scan_statement_rules():
         0,
         (),
     )
-    # n3 (second guard): a verb preceded by `.`, `?.` or `::` is never a
+    # Second guard: a verb preceded by `.`, `?.` or `::` is never a
     # statement head, even when the head flag was re-armed.
     assert _ktorg_scan('routing {\nval x = 1\n.get("/y") { }\n}\n') == (True, 0, ())
-    # m5: a lambda inside a control header consumes neither the control's
+    # A lambda inside a control header consumes neither the control's
     # pending body nor its classification.
     for head in ("if (list.any { it }) {", "for (x in xs.filter { }) {"):
         assert _ktorg_scan('routing {\n%s\nget("/x") { }\n}\n}\n' % head) == (
@@ -11185,18 +11190,18 @@ def test_ktor_guard_scan_statement_rules():
             1,
             (3,),
         ), head
-    # m6: `.` and `?.` clear the pending builder classification.
+    # `.` and `?.` clear the pending builder classification.
     for row in (
         'authenticate("x").also { get("/y") { } }',
         'route("/x").let { get("/y") { } }',
     ):
         assert _ktorg_scan("routing {\n%s\n}\n" % row) == (True, 0, ()), row
-    # m8: in a `when` frame only a direct arm `->` makes a statement head --
+    # In a `when` frame only a direct arm `->` makes a statement head --
     # no head at frame entry or after an LF.
     assert _ktorg_scan(
         'routing {\nwhen (value) {\nget("/cond") -> 1\n1 -> get("/unbraced") { }\n}\n}\n'
     ) == (True, 1, (4,))
-    # C-2: m8's LF rule must not leak into control bodies at arm level --
+    # The when-frame LF rule must not leak into control bodies at arm level --
     # every control body pushed from a `when` frame is builder-shaped.
     assert _ktorg_scan(
         'routing {\n    when (v) {\n        1 -> if (c) {\n            a()\n            get("/x") { }\n        }\n    }\n}\n'
@@ -11204,11 +11209,11 @@ def test_ktor_guard_scan_statement_rules():
     assert _ktorg_scan(
         'routing {\n    when (v) {\n        1 -> {\n            a()\n            get("/braced") { }\n        }\n    }\n}\n'
     ) == (True, 1, (5,))
-    # R-e: `?.` clears the pending builder exactly like `.`.
+    # `?.` clears the pending builder exactly like `.`.
     assert _ktorg_scan(
         'routing {\n    authenticate("x")?.also { get("/y") { } }\n}\n'
     ) == (True, 0, ())
-    # R-f: an arm CONDITION on the line after an unbraced arm is not a
+    # An arm CONDITION on the line after an unbraced arm is not a
     # statement head (the when frame itself keeps its LF rule).
     assert _ktorg_scan(
         'routing {\n    when (v) {\n        1 -> x\n        get("/cond") -> 2\n    }\n}\n'
@@ -11216,13 +11221,12 @@ def test_ktor_guard_scan_statement_rules():
 
 
 def test_ktor_guard_scan_pins():
-    # Pins from the measured table (all hold today; each kills a mutant that
-    # survived). P-a uses the correction's chain-broken text; the measured
-    # value on this tree is (True, 1, (4,)) for BOTH spellings -- the verb
-    # that fires is `get("/real")` on line 4 in each (no verb head exists on
-    # lines 2 or 5).
+    # Pins (all hold today; each kills a mutant that survived). The first pin
+    # uses the chain-broken text; the measured value for BOTH spellings is
+    # (True, 1, (4,)) -- the verb that fires is `get("/real")` on line 4 in each
+    # (no verb head exists on lines 2 or 5).
     pins = [
-        # P-a: the chain broken after `)` exercises the `.` branch ...
+        # The chain broken after `)` exercises the `.` branch ...
         (
             'routing {\n    buildClient()\n        .get("/qualified") { }\n    get("/real") { }\n}\n',
             (True, 1, (4,)),
@@ -11244,22 +11248,22 @@ def test_ktor_guard_scan_pins():
         ('fun Application.other() {\nget("/a") { }\n}\n', (False, 0, ())),
         ('fun Route.listing() {\nget("/a") { }\n}\n', (True, 1, (2,))),
         ('class Plugin {\nfun Route.routes() {\nget("/a") { }\n}\n}\n', (True, 1, (3,))),
-        # C-5: a lambda in a local function's default parameter inside a
+        # A lambda in a local function's default parameter inside a
         # routing body opens no region (the in-paren FN frame inherits the
         # enclosing region flag, flipped).
         (
             'routing {\n    fun h(init: () -> Unit = { routing { get("/x") { } } }) { }\n    get("/lost") { }\n}\n',
             (True, 1, (3,)),
         ),
-        # M-1: a LOCAL `fun Route.x()` is not a group.
+        # A LOCAL `fun Route.x()` is not a group.
         (
             'fun Application.module() {\n    fun Route.local() {\n        get("/a") { }\n    }\n}\n',
             (False, 0, ()),
         ),
-        # M-3: an escaped quote inside a verb's path is still ONE string
+        # An escaped quote inside a verb's path is still ONE string
         # token.
         ('routing {\n    get("/a\\"b") { }\n}\n', (True, 1, (2,))),
-        # R-c: a lambda inside call parens INSIDE a region admits no root.
+        # A lambda inside call parens INSIDE a region admits no root.
         (
             'routing {\n    get("/outer") {\n        respond({ routing { get("/fake") { } } })\n    }\n    get("/lost") { }\n}\n',
             (True, 2, (2, 5)),
@@ -11300,7 +11304,7 @@ def test_ktor_guard_scan_pins():
 
 
 def test_ktor_guard_verb_lambda_is_not_a_builder():
-    # P-l: a verb's lambda is a handler -- a nested `routing` inside it is
+    # A verb's lambda is a handler -- a nested `routing` inside it is
     # not a root and its verbs are not named; both verb lines of the region
     # are lost. Seam plus the end-to-end row.
     assert _ktorg_scan(
@@ -11327,9 +11331,9 @@ def test_ktor_guard_verb_lambda_is_not_a_builder():
 
 
 # ---------------------------------------------------------------------------
-# Checkpoint B gate, fix round 1 (written 2026-12-17). One test per review
-# finding. `_gate_scan` is the scan seam like `_ktorg_scan`, but the lost
-# lines come back as a list and the emitted-line set is a parameter.
+# Regression tests (written 2026-12-17). `_gate_scan` is the scan seam like
+# `_ktorg_scan`, but the lost lines come back as a list and the emitted-line
+# set is a parameter.
 # ---------------------------------------------------------------------------
 
 
@@ -11339,7 +11343,7 @@ def _gate_scan(text, emitted=()):
 
 
 def test_ktor_guard_one_line_literals_stay_linear():
-    # B-1: a `routing` body of n verbs on ONE line used to scan quadratically
+    # A `routing` body of n verbs on ONE line used to scan quadratically
     # -- the plain-string branch's LF probe ran to the end of the line for
     # every literal. The mask runs BEFORE the clock; the scan alone is timed.
     def body_for(n):
@@ -11367,7 +11371,7 @@ def test_ktor_guard_one_line_literals_stay_linear():
 
 
 def test_ktor_guard_one_line_backticks_stay_linear():
-    # B-1: same probe on the backtick branch -- one line of n backtick
+    # Same probe on the backtick branch -- one line of n backtick
     # identifiers used to scan quadratically. The mask runs BEFORE the clock.
     def body_for(n):
         return (
@@ -11395,7 +11399,7 @@ def test_ktor_guard_one_line_backticks_stay_linear():
 
 
 def test_ktor_guard_long_qualified_root_is_a_region():
-    # B-3: a `routing` root at the tail of a long `.`-joined chain was
+    # A `routing` root at the tail of a long `.`-joined chain was
     # invisible past `_read_chain`'s 9 links -- no region, no lost line, no
     # coarse clause. A tail reader with O(1) memory sees any depth.
     for links in (2, 9, 10, 12, 100_000):
@@ -11416,7 +11420,7 @@ def test_ktor_guard_long_qualified_root_is_a_region():
 
 
 def test_ktor_guard_regex_route_named_build_is_opaque():
-    # B-4: a named `build = {` argument of a REGEX `route(...)` granted
+    # A named `build = {` argument of a REGEX `route(...)` granted
     # builder rights before the regex evidence was read (only at the `)`).
     # The excluded verb inside it must never be named, for every regex
     # spelling; the literal-path control still builds and is still read.
@@ -11458,7 +11462,7 @@ def test_ktor_guard_regex_route_named_build_is_opaque():
 
 
 def test_ktor_guard_class_in_function_scope_is_no_group_scope():
-    # B-5: a CLASS frame took its group eligibility from the SCOPE slot, so
+    # A CLASS frame took its group eligibility from the SCOPE slot, so
     # a second class level below executable scope re-armed it. Eligibility
     # is inherited from the enclosing frame instead.
     text_a = (
@@ -11511,7 +11515,7 @@ def test_ktor_guard_class_in_function_scope_is_no_group_scope():
 
 
 def test_ktor_guard_lambda_argument_does_not_rearm_head():
-    # B-6: a `}` that dropped the parentheses ENCLOSING its lambda (an empty
+    # A `}` that dropped the parentheses ENCLOSING its lambda (an empty
     # lambda argument) still re-armed the statement head, so a verb-shaped
     # LATER argument was read as a registration. The call's own `)` and the
     # next LF re-arm, as everywhere else.
@@ -11660,7 +11664,7 @@ def test_ktor_guard_lambda_argument_does_not_rearm_head():
     assert _ktorg_entries(result) == [("GET", "/lost", 4), ("GET", "/next", 5)]
     assert _gate_scan(text_k) == (True, 2, [4, 5])
     assert _gate_scan(text_k, {4, 5}) == (True, 0, [])
-    # (iv) the `;` that ends a damaged call re-arms the head on the same line
+    # The `;` that ends a damaged call re-arms the head on the same line
     text = (
         "fun Application.module() {\n"
         "    routing {\n"
@@ -11673,7 +11677,7 @@ def test_ktor_guard_lambda_argument_does_not_rearm_head():
     assert _ktorg_entries(result) == [("GET", "/next", 4)]
     assert _gate_scan(text) == (True, 2, [3, 4])
     assert _gate_scan(text, {4}) == (True, 1, [3])
-    # (v) a damaged `(` inside a control body never consumes that body's brace:
+    # A damaged `(` inside a control body never consumes that body's brace:
     # the verb after the routing body is no registration
     text = (
         "fun Application.module() {\n"
@@ -11691,7 +11695,7 @@ def test_ktor_guard_lambda_argument_does_not_rearm_head():
 
 
 def test_ktor_guard_safe_call_regex_evidence():
-    # R-13 / D-5: `"x"?.toRegex()` set no regex evidence -- a safe call was
+    # `"x"?.toRegex()` set no regex evidence -- a safe call was
     # read like `.` only at a verb's `_PF`, never at the builder's evidence
     # chain. The route's body stays opaque, named `build` or trailing.
     heads = [
@@ -11714,7 +11718,7 @@ def test_ktor_guard_safe_call_regex_evidence():
 
 
 def test_ktor_guard_kept_parentheses_stay_linear():
-    # R-5 / R-8 (the robustness review): a call whose lambda arguments keep its parenthesis open
+    # A call whose lambda arguments keep its parenthesis open
     # (n nested `f({}, ')` groups) sweeps in linear time -- the kept
     # parenthesis closes at its own `)` with O(1) bookkeeping per brace.
     # The mask runs BEFORE the clock; the scan alone is timed.
@@ -11747,7 +11751,7 @@ def test_ktor_guard_kept_parentheses_stay_linear():
 
 
 def test_ktor_guard_regex_veto_is_route_only():
-    # R-9 (the robustness review): the regex veto at the `)` applied to EVERY builder, while
+    # The regex veto at the `)` applied to EVERY builder, while
     # discovery applies it to `route` only. A non-route builder whose first
     # argument looks like a regex (`authenticate(Regex, …)`, `method(Regex,
     # …)`, `authenticate(x.toRegex(), …)`, `authenticate(Regex) { … }`)
@@ -11796,7 +11800,7 @@ def test_ktor_guard_regex_veto_is_route_only():
 
 
 def test_ktor_guard_broken_verb_literal_is_not_a_marker():
-    # B-7: an unterminated path literal still armed the verb's marker (the
+    # An unterminated path literal still armed the verb's marker (the
     # code below the probe set `_PF = 1`), so a LATER unrelated `)` fired
     # the verb's line. One complete string token on the verb's own line.
     text_a = (
@@ -11826,7 +11830,7 @@ def test_ktor_guard_broken_verb_literal_is_not_a_marker():
 
 
 def test_ktor_groups_enum_member_group_is_indexed():
-    # B-8: tree-sitter-kotlin gives an enum an `enum_class_body`, not a
+    # Tree-sitter-kotlin gives an enum an `enum_class_body`, not a
     # `class_body` -- its members were classified as executable scope, so
     # `/from-enum` was silently unreported and a real mount was refused.
     # The enum must equal the ordinary class, minus the two extra lines.
@@ -11916,7 +11920,7 @@ def test_ktor_groups_enum_member_group_is_indexed():
 
 
 def test_ktor_groups_enum_member_handler_sees_member_properties():
-    # R-10 (the robustness review): `_class_scope` could not read an enum's `enum_class_body`,
+    # `_class_scope` could not read an enum's `enum_class_body`,
     # so a handler in an enum-member group lost its member-typed effects
     # (`http` stayed unresolved). A same-name TOP-LEVEL property (a `Db`)
     # must not win: the enum member is the closest scope in both files.
@@ -11960,7 +11964,7 @@ def test_ktor_groups_enum_member_handler_sees_member_properties():
 
 
 def test_ktor_handler_enum_member_is_not_a_local_name():
-    # R-10's second half / D-1, D-2: the two `::reference` tables treated an
+    # The two `::reference` tables treated an
     # enum's member functions as file-wide LOCAL names, so a top-level `::h`
     # with an enum-member namesake never resolved. The enum member is a
     # member name; the top-level reference resolves and delegates. The second
@@ -12032,7 +12036,7 @@ def test_ktor_handler_enum_member_is_not_a_local_name():
 
 
 def test_ktor_groups_shared_span_handlers_do_not_alias():
-    # B-9: a synthetic Function reused `record.call_sites` and
+    # A synthetic Function reused `record.call_sites` and
     # `record.side_effects` BY REFERENCE, so the two routes of a group
     # mounted twice shared one list and one dict. Copy at emission.
     text = (
@@ -12073,15 +12077,15 @@ def test_ktor_groups_shared_span_handlers_do_not_alias():
     assert f1.side_effects is not f2.side_effects
     assert f1.call_sites == f2.call_sites
     assert f1.call_sites is not f2.call_sites
-    # S-2, closed by ruling AT (the security review asked for element copies;
-    # the C-10 measurement said no): the SideEffect ELEMENTS stay shared --
-    # nothing mutates them after construction, and copying them per route
-    # would cost one object per effect per mount (measured: 1.41 s / 327 MB
-    # against 0.37 s / 104 MB at 814 KB on a 64-mount file).
+    # Per-route element copies were considered and rejected by measurement:
+    # the SideEffect ELEMENTS stay shared -- nothing mutates them after
+    # construction, and copying them per route would cost one object per
+    # effect per mount (measured: 1.41 s / 327 MB against 0.37 s / 104 MB
+    # at 814 KB on a 64-mount file).
 
 
 def test_ktor_guard_statement_budget_cut_names_no_line():
-    # B-10 pin (code review C-3): the walk's statement budget cuts big's
+    # Pinned: the walk's statement budget cuts big's
     # expansion at verb 4097 (line 4103); every verb line is still emitted
     # (mounted 4096 + fallback 5000), so the guard names NO line -- only
     # the budget note and the coarse clause ride the error channel. The
@@ -12108,7 +12112,7 @@ def test_ktor_guard_statement_budget_cut_names_no_line():
 
 
 def test_ktor_groups_same_lambda_two_mounts_keep_their_own_auth():
-    # B-10 pin (code review C-3): one source lambda under two mounts keeps
+    # Pin: one source lambda under two mounts keeps
     # TWO entries with their own auth (none, then ktor.authenticate) and
     # the ` #2` handler suffix; `handle` under `method(HttpMethod.Post)`
     # reads ANY, then POST.
@@ -12192,7 +12196,7 @@ def test_ktor_head_options_routes_are_never_exposable(tmp_path):
 
 
 def test_spring_trailing_block_initializer_types_receiver(tmp_path):
-    # PR 2's `_constructor_type` sees through a trailing config block for every
+    # `_constructor_type` sees through a trailing config block for every
     # Kotlin file, Spring Boot included: `Wrapper(rest) { }` and its bare form
     # give `withBlock`/`local`/`localBare` the `Wrapper` receiver type, so the
     # calls inside `price` resolve instead of staying unresolved spellings.
@@ -12232,7 +12236,7 @@ def test_spring_trailing_block_initializer_types_receiver(tmp_path):
 
 
 def test_ktor_wildcard_paths_are_not_exposable(tmp_path):
-    # Fix round 3: Ktor's `parseConstant` maps a segment that is EXACTLY `*`
+    # Ktor's `parseConstant` maps a segment that is EXACTLY `*`
     # to `PathSegmentWildcardRouteSelector` (any single segment), so a
     # wildcard route cannot be wired to a concrete URL either -- it is
     # report-only like optional / tailcard paths. `a*` takes the `else`
