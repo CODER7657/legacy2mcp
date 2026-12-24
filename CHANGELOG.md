@@ -27,6 +27,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   `security_policy: None` the adapter warns when listing tools and refuses a
   username and password in the URL unless `allow_insecure_credentials: true`.
   Install with `pip install "legacy2mcp[opcua]"`.
+- **SWIFT MT adapter** (#116): a new read-only `type: swift_mt` adapter for
+  folders of payment files. `list_messages` shows each message's file, position,
+  type, reference and date; `get_message` returns an MT103 payment or an MT940
+  statement as structured fields. A message that can't be read for certain is an
+  error, never a partial result, and a statement whose entries don't add up to its
+  closing balance comes back with `balance_check.ok: false` and the difference.
+  Account numbers and IBANs are masked in all output. The parser has no
+  dependencies, and nothing can write or send.
 
 ### Changed
 - **`analyze` applies Flask `register_blueprint()` prefixes** (#338): a route on a
