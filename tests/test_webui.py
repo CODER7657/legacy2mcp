@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import threading
 import time
+import urllib.error
 import urllib.request
 
 import pytest
@@ -10,7 +11,15 @@ import pytest
 from legacy2mcp.adapters.base import ToolDefinition
 from legacy2mcp.config import AdapterConfig, AuditConfig, Legacy2McpConfig, SecurityConfig, ServerConfig
 from legacy2mcp.server import Legacy2McpApp
-from legacy2mcp.webui import answer_question, example_question, extract_params, pick_tool, render_page, start_server
+from legacy2mcp.webui import (
+    _tools_json,
+    answer_question,
+    example_question,
+    extract_params,
+    pick_tool,
+    render_page,
+    start_server,
+)
 from tests.mock_rest_service import create_app
 
 PORT = 8296
@@ -103,7 +112,7 @@ def test_example_question_omits_unguessable_required_string_param():
 def test_render_page_defaults_to_relative_fetch_paths():
     page = render_page()
     assert "const API_BASE = '';" in page
-    assert "fetch(API_BASE + '/tools')" in page
+    assert "fetch(API_BASE + '/tools'," in page
 
 
 def test_render_page_with_base_url_bakes_in_absolute_paths():
@@ -169,37 +178,153 @@ def test_answer_question_calls_the_real_adapter():
         app.close()
 
 
-def test_chat_server_serves_tools_and_answers_over_http():
-    app = _build_app()
+def _serve(app):
     server = start_server(app)
-    thread = threading.Thread(target=server.serve_forever, daemon=True)
-    thread.start()
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    return server, f"http://127.0.0.1:{server.server_address[1]}"
+
+
+def _call(url, *, token=None, method="GET", body=None, headers=None):
+    """(status, headers, body bytes) of one request, also for 4xx answers."""
+    all_headers = dict(headers or {})
+    if token is not None:
+        all_headers["X-Legacy2mcp-Token"] = token
+    data = None
+    if body is not None:
+        data = json.dumps(body).encode()
+        all_headers.setdefault("Content-Type", "application/json")
+    req = urllib.request.Request(url, data=data, headers=all_headers, method=method)
     try:
-        host, port = server.server_address[0], server.server_address[1]
-        base = f"http://{host}:{port}"
-
-        with urllib.request.urlopen(f"{base}/") as resp:
-            assert resp.status == 200
-            assert b"legacy2mcp" in resp.read()
-
-        with urllib.request.urlopen(f"{base}/tools") as resp:
-            tools = json.loads(resp.read())
-            assert any(t["name"] == "legacy_get_order" for t in tools)
-            # A saved chat.html (see `legacy2mcp demo`/render_page(base_url))
-            # fetches this from a different origin (file://...) -- the
-            # browser only lets its JS read the response if this is set.
-            assert resp.headers.get("Access-Control-Allow-Origin") == "*"
-
-        req = urllib.request.Request(
-            f"{base}/ask",
-            data=json.dumps({"question": "get order order_id 1"}).encode(),
-            headers={"Content-Type": "application/json"},
-            method="POST",
-        )
         with urllib.request.urlopen(req) as resp:
-            data = json.loads(resp.read())
-            assert data["tool"] == "legacy_get_order"
+            return resp.status, resp.headers, resp.read()
+    except urllib.error.HTTPError as exc:
+        return exc.code, exc.headers, exc.read()
+
+
+@pytest.fixture
+def chat():
+    app = _build_app()
+    server, base = _serve(app)
+    yield server, base
+    server.shutdown()
+    server.server_close()
+    app.close()
+
+
+def test_chat_server_serves_tools_and_answers_over_http(chat):
+    server, base = chat
+    token = server.chat_token
+
+    status, headers, body = _call(f"{base}/")
+    assert status == 200 and b"legacy2mcp" in body
+    assert f"const TOKEN = '{token}';".encode() in body  # the page it serves can call back
+    assert headers.get("Access-Control-Allow-Origin") is None  # never readable cross-site
+
+    status, headers, body = _call(f"{base}/tools", token=token)
+    assert status == 200
+    assert any(t["name"] == "legacy_get_order" for t in json.loads(body))
+    assert headers.get("Access-Control-Allow-Origin") is None
+
+    status, _, body = _call(f"{base}/ask", token=token, method="POST", body={"question": "get order order_id 1"})
+    assert status == 200 and json.loads(body)["tool"] == "legacy_get_order"
+
+
+@pytest.mark.parametrize("token", [None, "", "wrong"])
+def test_chat_server_wants_the_session_token(chat, token):
+    _, base = chat
+    assert _call(f"{base}/tools", token=token)[0] == 403
+    assert _call(f"{base}/ask", token=token, method="POST", body={"question": "get order order_id 1"})[0] == 403
+
+
+def test_a_website_cant_ask_the_chat_even_as_a_simple_request(chat):
+    # A cross-site page can send text/plain without a preflight; it's refused for its
+    # Origin, and would be refused without the token and for its content type anyway.
+    server, base = chat
+    for headers in ({"Origin": "https://evil.example"}, {"Origin": "http://127.0.0.1.evil.example"}):
+        status, resp_headers, _ = _call(f"{base}/ask", token=server.chat_token, method="POST",
+                                        body={"question": "get order order_id 1"},
+                                        headers={**headers, "Content-Type": "text/plain"})
+        assert status == 403
+        assert resp_headers.get("Access-Control-Allow-Origin") is None
+    status, _, _ = _call(f"{base}/ask", token=server.chat_token, method="POST",
+                         body={"question": "get order order_id 1"}, headers={"Content-Type": "text/plain"})
+    assert status == 415
+
+
+def test_dns_rebinding_host_is_refused_even_for_the_page(chat):
+    # A rebinding page reaches 127.0.0.1 under its own name, and would read the token off '/'.
+    server, base = chat
+    for path in ("/", "/tools"):
+        assert _call(f"{base}{path}", token=server.chat_token, headers={"Host": "evil.example"})[0] == 403
+
+
+def test_saved_chat_html_origin_null_passes_preflight_and_gets_cors(chat):
+    server, base = chat
+    status, headers, _ = _call(f"{base}/ask", method="OPTIONS", headers={
+        "Origin": "null", "Access-Control-Request-Method": "POST",
+        "Access-Control-Request-Headers": "content-type,x-legacy2mcp-token"})
+    assert status == 204
+    assert headers["Access-Control-Allow-Origin"] == "null"
+    assert "X-Legacy2mcp-Token" in headers["Access-Control-Allow-Headers"]
+    status, headers, body = _call(f"{base}/ask", token=server.chat_token, method="POST",
+                                  body={"question": "get order order_id 1"}, headers={"Origin": "null"})
+    assert status == 200 and headers["Access-Control-Allow-Origin"] == "null"
+    assert _call(f"{base}/ask", method="OPTIONS", headers={"Origin": "https://evil.example"})[0] == 403
+
+
+def test_oversized_body_is_refused(chat):
+    server, base = chat
+    status, _, _ = _call(f"{base}/ask", token=server.chat_token, method="POST",
+                         body={"question": "x" * (70 * 1024)})
+    assert status == 413
+
+
+@pytest.mark.parametrize("host", ["0.0.0.0", "192.168.1.10", "example.com", "::"])
+def test_chat_server_refuses_a_non_loopback_host(host):
+    app = _build_app()
+    try:
+        with pytest.raises(ValueError, match="loopback"):
+            start_server(app, host=host)
     finally:
-        server.shutdown()
-        server.server_close()
         app.close()
+
+
+def test_each_server_gets_its_own_token():
+    app = _build_app()
+    one, two = start_server(app), start_server(app)
+    try:
+        assert one.chat_token != two.chat_token and len(one.chat_token) >= 32
+    finally:
+        for server in (one, two):
+            server.server_close()
+        app.close()
+
+
+def test_write_tools_are_never_offered_or_run_from_the_chat():
+    config = Legacy2McpConfig(
+        server=ServerConfig(name="test"),
+        adapters=[AdapterConfig(id="legacy", type="rest", config={
+            "base_url": BASE_URL,
+            "allow_write_operations": True,
+            "endpoints": [
+                {"name": "get_order", "method": "GET", "path": "/orders/{order_id}",
+                 "params": [{"name": "order_id", "location": "path", "type": "integer"}]},
+                {"name": "cancel_order", "method": "POST", "path": "/orders/{order_id}/cancel",
+                 "params": [{"name": "order_id", "location": "path", "type": "integer"}]},
+            ],
+        })],
+        security=SecurityConfig(audit=AuditConfig(enabled=False)),
+    )
+    app = Legacy2McpApp(config)
+    try:
+        assert "legacy_cancel_order" in app._tools  # registered for MCP clients
+        names = [t["name"] for t in _tools_json(app)]
+        assert "legacy_get_order" in names and "legacy_cancel_order" not in names
+        assert answer_question(app, "cancel order order_id 1")["tool"] != "legacy_cancel_order"
+    finally:
+        app.close()
+
+
+def test_render_page_refuses_a_token_that_could_break_out_of_the_script():
+    with pytest.raises(ValueError):
+        render_page(token="x';alert(1);'")

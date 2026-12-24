@@ -12,13 +12,25 @@ is a genuine response from the live API/WSDL/DB, not a canned answer.
 
 Good enough to let someone sanity-check "does this actually work" right
 after `init`, not a substitute for a real MCP client integration.
+
+Because it reaches a live backend, the server is locked to this machine and
+this session: it only binds a loopback address, answers only requests whose
+Host is that address (so a DNS-rebinding page can't reach it), and wants a
+random per-session token in the `X-Legacy2mcp-Token` header for `/tools` and
+`/ask`. A custom header also means a cross-site page can't send the request
+without a CORS preflight, which only a saved chat.html (Origin `null`) passes.
+Only read-only tools the stdio role may see are offered: a write never runs
+from this page.
 """
 
 from __future__ import annotations
 
 import asyncio
+import hmac
+import ipaddress
 import json
 import re
+import secrets
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import urlparse
@@ -172,6 +184,31 @@ def example_question(tool_def: ToolDefinition) -> str:
     return phrase
 
 
+TOKEN_HEADER = "X-Legacy2mcp-Token"
+_MAX_BODY_BYTES = 64 * 1024
+# The chat identifies itself this way in the audit log.
+_CHAT_IDENTITY = "chat:local"
+
+
+def _is_read_only(tool_def: ToolDefinition) -> bool:
+    """Read the same way `describe_capabilities` reports it: an explicit
+    side_effect, else the adapter's `write` flag. Anything not plainly
+    "read" counts as a write here."""
+    metadata = tool_def.metadata or {}
+    side_effect = metadata.get("side_effect") or ("write" if metadata.get("write") else "read")
+    return side_effect == "read"
+
+
+def _chat_role(app: Legacy2McpApp) -> str | None:
+    """The chat runs on this machine for this user, like stdio."""
+    return app.config.authorization.stdio_role
+
+
+def _chat_tools(app: Legacy2McpApp) -> list[ToolDefinition]:
+    """The tools the chat may call: read-only ones the stdio role can see."""
+    return [td for _, td in app._visible_tools(_chat_role(app)).values() if _is_read_only(td)]
+
+
 def _tools_json(app: Legacy2McpApp) -> list[dict]:
     return [
         {
@@ -180,18 +217,23 @@ def _tools_json(app: Legacy2McpApp) -> list[dict]:
             "input_schema": td.input_schema,
             "example": example_question(td),
         }
-        for _, td in app._tools.values()
+        for td in _chat_tools(app)
     ]
 
 
 def answer_question(app: Legacy2McpApp, question: str) -> dict:
     question = (question or "").strip()
-    tools = [td for _, td in app._tools.values()]
+    tools = _chat_tools(app)
 
     if not question:
         return {"tool": None, "params": {}, "answer": "Ask something -- try one of the tools listed on the left."}
     if not tools:
-        return {"tool": None, "params": {}, "answer": "No tools were discovered from this config."}
+        return {
+            "tool": None,
+            "params": {},
+            "answer": "No read-only tools were discovered from this config. Write tools are never offered "
+            "in this local test chat; call them from an MCP client.",
+        }
 
     tool_def = pick_tool(question, tools)
     if tool_def is None:
@@ -211,7 +253,9 @@ def answer_question(app: Legacy2McpApp, question: str) -> dict:
         }
 
     try:
-        result = asyncio.run(app._dispatch(tool_def.name, params))
+        result = asyncio.run(
+            app._dispatch(tool_def.name, params, identity=_CHAT_IDENTITY, role=_chat_role(app))
+        )
         answer = result[0].text
     except Exception as exc:  # the adapter/validation error itself is the useful answer here
         answer = f"{tool_def.name} failed: {exc}"
@@ -278,8 +322,9 @@ _PAGE = """<!doctype html>
 </div>
 <script>
 const API_BASE = '__API_BASE__';
+const TOKEN = '__TOKEN__';
 async function loadTools() {
-  const res = await fetch(API_BASE + '/tools');
+  const res = await fetch(API_BASE + '/tools', { headers: { 'X-Legacy2mcp-Token': TOKEN } });
   const tools = await res.json();
   const container = document.getElementById('tools');
   container.innerHTML = '';
@@ -332,7 +377,11 @@ function addMsg(role, text, toolName) {
 async function ask(question) {
   addMsg('user', question);
   try {
-    const res = await fetch(API_BASE + '/ask', { method: 'POST', body: JSON.stringify({ question }) });
+    const res = await fetch(API_BASE + '/ask', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'X-Legacy2mcp-Token': TOKEN },
+      body: JSON.stringify({ question }),
+    });
     const data = await res.json();
     addMsg('assistant', data.answer, data.tool);
   } catch (err) {
@@ -356,52 +405,135 @@ loadTools();
 """
 
 
-def render_page(base_url: str = "") -> str:
+def render_page(base_url: str = "", token: str = "") -> str:
     """The chat page's HTML. With the default `base_url=""`, its `fetch()`
     calls stay relative ('/tools', '/ask') -- same-origin, which is what
     `do_GET`'s own '/' route serves. Passing the server's own
     `http://host:port` makes every call absolute instead, which is what
     turns this into a *standalone* file (see `legacy2mcp demo`): save the
     result to disk and it still talks to that server correctly when
-    opened directly (as a file://... page, a different origin than the
-    server), as long as that server process is still running -- the page
-    itself has no backend of its own, it's still making a real HTTP call
-    to the server for every question."""
-    return _PAGE.replace("__API_BASE__", base_url)
+    opened directly (as a file://... page, Origin `null`), as long as that
+    server process is still running -- the page itself has no backend of
+    its own, it's still making a real HTTP call to the server for every
+    question. `token` is the server's per-session token (`chat_token`),
+    sent with every call; without it the server answers 403."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]*", token):
+        raise ValueError("the chat token must be URL-safe characters only")
+    return _PAGE.replace("__API_BASE__", base_url).replace("__TOKEN__", token)
 
 
-def _make_handler(app: Legacy2McpApp) -> type[BaseHTTPRequestHandler]:
+def _is_loopback(host: str) -> bool:
+    if host == "localhost":
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
+
+
+def _make_handler(app: Legacy2McpApp, token: str) -> type[BaseHTTPRequestHandler]:
     class Handler(BaseHTTPRequestHandler):
         def log_message(self, *_args: object) -> None:  # silence default access logging
             pass
 
-        def _send_json(self, obj: object, status: int = 200) -> None:
+        # -- request checks ---------------------------------------------------
+        def _local_names(self) -> set[str]:
+            port = self.server.server_address[1]
+            return {f"127.0.0.1:{port}", f"localhost:{port}", f"[::1]:{port}"}
+
+        def _host_ok(self) -> bool:
+            """Only this machine's own name for the server: a DNS-rebinding page
+            reaches it under its own domain, which isn't one of these."""
+            return (self.headers.get("Host") or "").lower() in self._local_names()
+
+        def _origin(self) -> str | None:
+            """The request's Origin when it's allowed: this server itself, or
+            `null` (a saved chat.html opened from disk). '' when none was sent
+            (a same-origin GET or a non-browser client), None when refused."""
+            origin = self.headers.get("Origin")
+            if origin is None:
+                return ""
+            if origin == "null" or origin.lower() in {f"http://{n}" for n in self._local_names()}:
+                return origin
+            return None
+
+        def _token_ok(self) -> bool:
+            sent = self.headers.get(TOKEN_HEADER) or ""
+            return hmac.compare_digest(sent.encode(), token.encode())
+
+        def _refuse(self, status: int, detail: str) -> None:
+            body = json.dumps({"error": detail}).encode("utf-8")
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
+
+        def _checked(self, needs_token: bool) -> str | None:
+            """The allowed Origin, or None after sending a refusal."""
+            if not self._host_ok():
+                self._refuse(403, "this chat only answers requests addressed to localhost")
+                return None
+            origin = self._origin()
+            if origin is None:
+                self._refuse(403, "cross-site requests are refused")
+                return None
+            if needs_token and not self._token_ok():
+                self._refuse(403, "a valid chat token is required")
+                return None
+            return origin
+
+        def _cors(self, origin: str) -> None:
+            # Only a saved chat.html (Origin `null`) is cross-origin; the page
+            # served at '/' is same-origin and needs no CORS header at all.
+            if origin == "null":
+                self.send_header("Access-Control-Allow-Origin", "null")
+                self.send_header("Vary", "Origin")
+
+        def _send_json(self, obj: object, origin: str, status: int = 200) -> None:
             body = json.dumps(obj).encode("utf-8")
             self.send_response(status)
             self.send_header("Content-Type", "application/json")
             self.send_header("Content-Length", str(len(body)))
-            # The chat page served at '/' never needs this (same origin), but
-            # a saved chat.html opened as a file://... page -- see
-            # render_page()/`legacy2mcp demo` -- is a different origin than
-            # this server, and the browser enforces CORS even for localhost.
-            # This is a local, no-auth, loopback-by-default dev tool with no
-            # cookie/session to steal, so a permissive origin is the right
-            # tradeoff for "the exported file just works".
-            self.send_header("Access-Control-Allow-Origin", "*")
+            self._cors(origin)
             self.end_headers()
             self.wfile.write(body)
 
-        def do_GET(self) -> None:  # noqa: N802 (BaseHTTPRequestHandler's naming convention)
+        # -- routes -----------------------------------------------------------
+        def do_OPTIONS(self) -> None:  # noqa: N802 (BaseHTTPRequestHandler's naming convention)
+            """The CORS preflight a saved chat.html sends before its calls."""
+            origin = self._checked(needs_token=False)
+            if origin is None:
+                return
+            self.send_response(204)
+            if origin == "null":
+                self._cors(origin)
+                self.send_header("Access-Control-Allow-Methods", "GET, POST")
+                self.send_header("Access-Control-Allow-Headers", f"Content-Type, {TOKEN_HEADER}")
+                self.send_header("Access-Control-Max-Age", "600")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+
+        def do_GET(self) -> None:  # noqa: N802
             path = urlparse(self.path).path
             if path == "/":
-                body = render_page().encode("utf-8")
+                # The page carries the token, so it's served only to a request
+                # addressed to localhost, and never with a CORS header.
+                if self._checked(needs_token=False) is None:
+                    return
+                body = render_page(token=token).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", "text/html; charset=utf-8")
                 self.send_header("Content-Length", str(len(body)))
+                self.send_header("Cache-Control", "no-store")
+                self.send_header("X-Frame-Options", "DENY")
+                self.send_header("Content-Security-Policy", "frame-ancestors 'none'")
                 self.end_headers()
                 self.wfile.write(body)
             elif path == "/tools":
-                self._send_json(_tools_json(app))
+                origin = self._checked(needs_token=True)
+                if origin is not None:
+                    self._send_json(_tools_json(app), origin)
             else:
                 self.send_response(404)
                 self.end_headers()
@@ -411,13 +543,26 @@ def _make_handler(app: Legacy2McpApp) -> type[BaseHTTPRequestHandler]:
                 self.send_response(404)
                 self.end_headers()
                 return
-            length = int(self.headers.get("Content-Length", 0) or 0)
+            origin = self._checked(needs_token=True)
+            if origin is None:
+                return
+            if (self.headers.get("Content-Type") or "").split(";")[0].strip().lower() != "application/json":
+                self._refuse(415, "send the question as application/json")
+                return
+            try:
+                length = int(self.headers.get("Content-Length", 0) or 0)
+            except ValueError:
+                length = -1
+            if length < 0 or length > _MAX_BODY_BYTES:
+                self._refuse(413, "the request body is too large")
+                return
             raw = self.rfile.read(length) if length else b"{}"
             try:
                 payload = json.loads(raw or b"{}")
-            except json.JSONDecodeError:
+            except (json.JSONDecodeError, UnicodeDecodeError):
                 payload = {}
-            self._send_json(answer_question(app, payload.get("question", "")))
+            question = payload.get("question", "") if isinstance(payload, dict) else ""
+            self._send_json(answer_question(app, question if isinstance(question, str) else ""), origin)
 
     return Handler
 
@@ -425,8 +570,20 @@ def _make_handler(app: Legacy2McpApp) -> type[BaseHTTPRequestHandler]:
 def start_server(app: Legacy2McpApp, host: str = "127.0.0.1", port: int = 0) -> ThreadingHTTPServer:
     """Build and bind the server (so the caller knows the real port
     immediately) without blocking -- call `.serve_forever()` on the result,
-    or hand it to `serve_until_interrupted`."""
-    return ThreadingHTTPServer((host, port), _make_handler(app))
+    or hand it to `serve_until_interrupted`. The per-session token is
+    `server.chat_token`. Only a loopback host is accepted: the chat calls a
+    live backend with no login of its own, so it never listens beyond this
+    machine (serve an MCP client over the network with `legacy2mcp run`
+    and server.transport: http, which needs a bearer token)."""
+    if not _is_loopback(host):
+        raise ValueError(
+            f"the local test chat only binds a loopback address (127.0.0.1 or localhost), not '{host}'. "
+            "To serve other machines, use `legacy2mcp run` with server.transport: http and server.token_env."
+        )
+    token = secrets.token_urlsafe(32)
+    server = ThreadingHTTPServer((host, port), _make_handler(app, token))
+    server.chat_token = token  # type: ignore[attr-defined]
+    return server
 
 
 def serve_until_interrupted(server: ThreadingHTTPServer) -> None:
