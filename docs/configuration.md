@@ -1107,6 +1107,53 @@ unless `allow_insecure_credentials: true` is set, since they'd be sent unencrypt
 lives at [`examples/opcua/config.template.yaml`](../examples/opcua/config.template.yaml); see
 [security.md](security.md#opc-ua-adapter) for what a call does on the server.
 
+## Read SWIFT MT files
+
+```yaml
+# config.yaml
+adapters:
+  - id: payments
+    type: swift_mt
+    config:
+      folders:
+        - name: statements
+          path: ./swift/statements
+          description: MT940 account statements from the bank.
+```
+
+Two read-only tools serve every configured folder:
+
+```text
+payments_list_messages {"folder": "statements"}
+-> {"folder": "statements", "count": 1, "truncated": false, "messages": [
+     {"file": "0129.sta", "message": 1, "type": "MT940", "type_inferred": true,
+      "reference": "TEST26012901", "date": "2026-01-29", "account": "****0001",
+      "balance_ok": false}]}
+
+payments_get_message {"folder": "statements", "file": "0129.sta", "message": 1}
+-> {"type": "MT940", "statement": {...}, "entry_count": 3, "entries": [...],
+    "balance_check": {"ok": false, "difference": "0.01", "currency": "EUR",
+                      "computed_closing": "2415.75", "stated_closing": "2415.74",
+                      "would_balance_if": []}, ...}
+```
+
+`get_message` reads MT103 and MT940; `list_messages` also lists other types. Files can hold
+several messages, in full FIN format (`{1:...}{2:...}{4:...}`) or as the bare `:20:...` statements
+banks export. A bare file doesn't name its type, so `type_inferred` is true there.
+
+A message that can't be read for certain is an error, not a partial result, and doesn't affect the
+others in its file. `balance_check` adds the entries to the opening balance: `difference` is the
+computed minus the stated closing balance, and `would_balance_if` lists up to five single entries
+whose removal or opposite sign would explain it. Entries give no year for their booking date, so it is
+taken from the statement's period; entries booked outside that period are listed in
+`entries_with_unproven_year`. Amounts are exact decimals, returned as text.
+
+Account numbers and IBANs are masked to their last four characters unless `mask_accounts: false`.
+A template lives at
+[`examples/swift_mt/config.template.yaml`](../examples/swift_mt/config.template.yaml); see
+[security.md](security.md#swift-mt-adapter) for what is and isn't masked. The adapter was tested
+with made-up messages, not with a real SWIFT system.
+
 ## Point it at a gRPC service
 
 ```bash
@@ -1517,7 +1564,7 @@ Rhapsody, Cloverleaf or any other). See
 | `server.path` | `/mcp` | `http` only: the MCP endpoint's path |
 | `server.token_env` | — | `http` only: the environment variable holding the bearer token callers must send |
 | `adapters[].id` | — | prefix for this adapter's tool names |
-| `adapters[].type` | — | `soap`, `db`, `rest`, `queue` (RabbitMQ, IBM MQ, Kafka or SQS), `jms`, `graphql`, `sap_rfc`, `elasticsearch`, `redis`, `cassandra`, `edi`, `mongodb`, `mqtt`, `hl7`, or `grpc` |
+| `adapters[].type` | — | `soap`, `db`, `rest`, `queue` (RabbitMQ, IBM MQ, Kafka or SQS), `jms`, `graphql`, `sap_rfc`, `elasticsearch`, `redis`, `cassandra`, `edi`, `mongodb`, `mqtt`, `hl7`, `swift_mt`, or `grpc` |
 | `adapters[].authorization` | unset | allow/deny tool patterns and per-role patterns (see [Authorization](#authorization)) |
 | `authorization` | unset | caller roles (see [Authorization](#authorization)) |
 
@@ -1754,6 +1801,22 @@ The EDI adapter uses a built-in X12 / UN/EDIFACT parser with no extra package de
 | `adapters[].config.folders[].encoding` | `auto` (`utf-8` -> `latin-1`) | optional explicit text encoding for files in the folder; by default tries UTF-8 and falls back to `latin-1` |
 | `adapters[].config.folders[].transaction_sets` | `[]` (all) | optional allowlist of X12 transaction sets (`850`, `810`, `856`) or EDIFACT messages (`ORDERS`, `INVOIC`) |
 | `adapters[].config.folders[].file_extensions` | `[".edi", ".x12", ".edifact", ".txt"]` | allowed file extensions inside the folder |
+
+**SWIFT MT adapter config:**
+
+| Key | Default | Meaning |
+|---|---|---|
+| `adapters[].config.folders[].name` | — | folder name shown in the tool schema `enum` |
+| `adapters[].config.folders[].path` | — | allowlisted directory on disk; its subfolders are not read |
+| `adapters[].config.folders[].description` | — | shown to the model next to the folder name |
+| `adapters[].config.folders[].extensions` | `[".fin", ".mt", ".sta", ".txt"]` | other files in the folder are never opened |
+| `adapters[].config.folders[].encoding` | `utf-8`, then `latin-1` | text encoding of the files |
+| `adapters[].config.mask_accounts` | `true` | mask account numbers and IBANs to their last four characters |
+| `adapters[].config.max_file_bytes` | `1048576` | larger files are an error |
+| `adapters[].config.max_list_results` | `100` | maximum messages returned by `list_messages` |
+| `adapters[].config.max_scan_files` | `500` | maximum files read per `list_messages` call, newest first |
+| `adapters[].config.max_entries` | `500` | maximum statement entries returned at once; when `more_entries` is true, `first_entry` gets the next ones |
+| `adapters[].config.allow_write_operations` | `false` | only `false` is accepted; the adapter is read-only |
 
 **Security config:**
 

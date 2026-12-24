@@ -390,6 +390,40 @@ fixed `read_<name>` tool.
 What it does *not* do yet: writes, method calls, browsing, subscriptions,
 reading several nodes in one tool, and certificate-based user identity.
 
+## SWIFT MT adapter
+
+The `swift_mt` adapter reads MT103 payments and MT940 statements from files in
+allowlisted folders. It has no network code: it can't reach SWIFT, a bank or
+anything else.
+
+1. **Files are only read.** There is no tool that writes, moves or sends, and
+   `allow_write_operations: true` is a config error.
+2. **No path from the model.** Tools take a configured folder name and a file
+   name. The file name is only compared with the folder's own listing, so `..`,
+   absolute paths and Windows stream names match nothing. Subfolders are not
+   read, and a link is skipped when it leads out of the folder or to a file
+   without an allowed extension.
+3. **Refuse, don't guess.** An unknown block layout, a missing, repeated or
+   misplaced field, or a value that isn't in the standard's format is an error
+   for that message. `list_messages` shows such a message with its error, so it
+   is not overlooked. A statement that reads fine but doesn't add up is returned
+   with `balance_check.ok: false`.
+4. **Account numbers are masked** to their last four characters by default, in
+   both tools. That covers the account fields, IBANs anywhere in text, IBANs and
+   numbers of eight digits or more in file names (dates stay), and every repeat of a message's own accounts in references and
+   free text, also when it is spaced, wrapped, or only the account part of the
+   IBAN. Passport numbers, birth dates and similar identifiers in `:50F:` and
+   `:59F:` are masked completely.
+5. **No message content in errors or the audit log.** Errors name the field and
+   the reason. The audit log has the folder, file name and position, and a file
+   name holding an unmasked account is refused before it is logged. With
+   `mask_accounts: false` file names are not logged.
+
+Not masked: names, addresses, amounts, references, and an account number that is
+neither an IBAN nor in one of the message's account fields, because nothing
+tells it apart from an invoice number. The text in a message comes from whoever
+sent the payment, so treat it as untrusted input to the model.
+
 ## Redis adapter
 
 The `redis` adapter turns an allowlisted set of Redis keys into MCP tools. The

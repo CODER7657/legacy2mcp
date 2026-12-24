@@ -135,6 +135,18 @@ export PLANT_OPCUA_URL=opc.tcp://plc.internal:4840
 legacy2mcp inspect --config examples/opcua/config.template.yaml
 ```
 
+## Payment files (SWIFT MT)
+
+| File | What it shows |
+|------|---------------|
+| [`swift_mt/config.template.yaml`](swift_mt/config.template.yaml) | **Production-shaped template**: allowlisted folders of MT940 statements and MT103 payments, masked account numbers, size and count limits, and audit logging |
+
+```bash
+legacy2mcp inspect --config examples/swift_mt/config.template.yaml
+```
+
+The adapter's tests use made-up messages, not a real SWIFT system.
+
 ## Healthcare messages (HL7 v2)
 
 | File | What it shows |

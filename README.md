@@ -275,7 +275,10 @@ See the [security model](docs/security.md).
 > [Configuration](docs/configuration.md#point-it-at-a-redis-key-space). HL7 v2
 > endpoints over MLLP get read-only tools for allowlisted QBP/QRY queries, with
 > social security numbers masked by default: see
-> [Configuration](docs/configuration.md#query-an-hl7-v2-mllp-endpoint). A
+> [Configuration](docs/configuration.md#query-an-hl7-v2-mllp-endpoint). Folders
+> of SWIFT MT103 payments and MT940 statements get read-only tools that mask
+> account numbers and check each statement's balance: see
+> [Configuration](docs/configuration.md#read-swift-mt-files). A
 > read-only [SAP RFC / BAPI adapter](docs/configuration.md#sap-rfc--bapi)
 > exposes explicitly allowlisted functions when you provide the NW RFC SDK
 > and a compatible `pyrfc` module.

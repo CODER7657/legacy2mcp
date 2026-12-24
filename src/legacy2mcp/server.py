@@ -40,6 +40,7 @@ from legacy2mcp.adapters.redis_adapter import RedisAdapter
 from legacy2mcp.adapters.rest_adapter import RestAdapter
 from legacy2mcp.adapters.sap_rfc_adapter import SapRfcAdapter
 from legacy2mcp.adapters.soap_adapter import SoapAdapter
+from legacy2mcp.adapters.swift_mt_adapter import SwiftMtAdapter
 from legacy2mcp.capabilities import (
     META_TOOL_NAME,
     build_describe_capabilities_entry,
@@ -78,6 +79,8 @@ def build_adapter(adapter_config: AdapterConfig) -> BaseAdapter:
         return CassandraAdapter(adapter_config.id, adapter_config.cassandra_settings())
     if adapter_config.type == "edi":
         return EdiAdapter(adapter_config.id, adapter_config.edi_settings())
+    if adapter_config.type == "swift_mt":
+        return SwiftMtAdapter(adapter_config.id, adapter_config.swift_mt_settings())
     if adapter_config.type == "mongodb":
         return MongoAdapter(adapter_config.id, adapter_config.mongodb_settings())
     if adapter_config.type == "mqtt":

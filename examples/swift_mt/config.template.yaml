@@ -1,0 +1,30 @@
+# Read-only SWIFT MT (MT103 / MT940) template. Review docs/configuration.md first.
+
+server:
+  name: payment-files-tools
+
+adapters:
+  - id: payments
+    type: swift_mt
+    config:
+      mask_accounts: true
+      max_file_bytes: 1048576
+      max_list_results: 100
+      max_scan_files: 500
+      max_entries: 500
+      folders:
+        - name: statements
+          path: ./swift/statements
+          extensions: [".sta", ".txt"]
+          # Optional explicit encoding (defaults to UTF-8 with latin-1 fallback).
+          # encoding: cp850
+          description: MT940 account statements from the bank.
+        - name: payments
+          path: ./swift/payments
+          extensions: [".fin", ".mt"]
+          description: MT103 customer payments.
+
+security:
+  audit:
+    enabled: true
+    path: ./legacy2mcp-audit.log
