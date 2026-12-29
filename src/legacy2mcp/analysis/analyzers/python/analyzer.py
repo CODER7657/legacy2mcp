@@ -1846,9 +1846,11 @@ class PythonAnalyzer:
 
     @staticmethod
     def _route_methods(keywords: list[ast.keyword], default: str) -> list[str]:
-        """Extract uppercase HTTP methods from a `methods=[...]` keyword, or `[default]`."""
+        """Extract uppercase HTTP methods from a `methods=[...]` keyword, or `[default]`.
+        A set counts only when every element is a string literal."""
         for kw in keywords:
-            if kw.arg == "methods" and isinstance(kw.value, (ast.List, ast.Tuple)):
+            if kw.arg == "methods" and (isinstance(kw.value, (ast.List, ast.Tuple)) or isinstance(kw.value, ast.Set)
+                                        and all(_str_const(e) is not None for e in kw.value.elts)):
                 return [m.upper() for m in (_str_const(e) for e in kw.value.elts) if m] or [default]
         return [default]
 

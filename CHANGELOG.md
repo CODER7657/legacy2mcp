@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+- **`analyze` reads the methods of a Flask route from a set** (`methods={"POST"}`),
+  as it does from a list. Such a route was listed as a read-only `GET` with its tool
+  selected. Re-run `analyze`, then `generate`.
+
 ## [0.15.0] - 2026-12-30
 
 ### Added

@@ -7,6 +7,7 @@ from pathlib import Path
 import pytest
 
 from legacy2mcp.analysis.analyzers.python.analyzer import PythonAnalyzer, module_name_for
+from legacy2mcp.analysis.pipeline import run_analysis
 from legacy2mcp.analysis.walk import SourceFile
 from legacy2mcp.cli import main
 
@@ -211,6 +212,72 @@ def test_fastapi_annotated_params():
         ("tag", "str | None", False, None),
         ("limit", "int", False, "query"),
     ]
+
+
+_GET, _POST = ("GET", "read_only", True), ("POST", "low_risk_write", False)
+_DELETE = ("DELETE", "high_risk", False)
+_FLASK = """
+from flask import Blueprint, Flask
+from flask.views import MethodView
+app = Flask(__name__)
+bp = Blueprint("shop", __name__, url_prefix="/shop")
+
+def view():
+    return "x"
+
+class Items(MethodView):
+    def get(self):
+        return "x"
+
+    def post(self):
+        return "x"
+
+    def delete(self):
+        return "x"
+"""
+_ROUTE_FORMS = {
+    "route": _FLASK + '@app.route("/d", methods=METHODS)\ndef d():\n    return "x"\n',
+    "add_url_rule": _FLASK + 'app.add_url_rule("/d", view_func=view, methods=METHODS)\n',
+    "blueprint": _FLASK + '@bp.route("/d", methods=METHODS)\ndef d():\n    return "x"\napp.register_blueprint(bp)\n',
+    "class view": _FLASK + 'app.add_url_rule("/d", view_func=Items.as_view("items"), methods=METHODS)\n',
+    "fastapi": 'from fastapi import FastAPI\napp = FastAPI()\n@app.route("/d", methods=METHODS)\ndef d(request):\n    return "x"\n',
+    "starlette": 'from starlette.routing import Route\ndef d(request):\n    return "x"\nroutes = [Route("/d", d, methods=METHODS)]\n',
+}
+
+
+def _routes(tmp_path: Path, source: str) -> list[tuple[str, str, bool]]:
+    """The method and risk of each route in `source`, and whether its tool starts selected."""
+    (tmp_path / "app.py").write_text(source, encoding="utf-8")
+    analysis = run_analysis(tmp_path)
+    include = {tool.flow_id: tool.include for tool in analysis.tools}
+    return [(flow.method, flow.risk, include[flow.id]) for flow in analysis.flows]
+
+
+@pytest.mark.parametrize("form", _ROUTE_FORMS)
+@pytest.mark.parametrize("methods, routes", [
+    ('{"POST"}', [_POST]),
+    ('{"post"}', [_POST]),
+    ('{"GET"}', [_GET]),
+    ('{"POST", "GET", "DELETE"}', [_DELETE, _GET, _POST]),
+])
+def test_a_set_of_methods_is_read_like_a_list(tmp_path, form, methods, routes):
+    source = _ROUTE_FORMS[form]
+    found = _routes(tmp_path, source.replace("METHODS", methods))
+    assert sorted(found) == routes
+    assert found == _routes(tmp_path, source.replace("METHODS", f"[{methods[1:-1]}]"))
+
+
+def test_a_set_of_methods_keeps_the_order_of_the_source():
+    result = _analyze("app.py", _ROUTE_FORMS["route"].replace("METHODS", '{"PUT", "DELETE", "GET", "POST"}'))
+    assert [e.method for e in result.entry_points] == ["PUT", "DELETE", "GET", "POST"]
+
+
+@pytest.mark.parametrize("methods", ['{"POST", EXTRA}', '{"POST", *EXTRA}', '{"POST", 1}', '{"POST"} | EXTRA', 'set(["POST"])', "METHODS"])
+@pytest.mark.parametrize("form, routes", [
+    ("route", [_GET]), ("add_url_rule", [_GET]), ("class view", [_DELETE, _GET, _POST]),
+])
+def test_a_set_that_is_not_all_literals_changes_nothing(tmp_path, form, routes, methods):
+    assert sorted(_routes(tmp_path, _ROUTE_FORMS[form].replace("METHODS", methods))) == routes
 
 
 def test_cli_task_and_job_entry_points():
