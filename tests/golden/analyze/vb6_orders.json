@@ -1,0 +1,845 @@
+{
+  "schema_version": "1",
+  "project": "vb6_orders",
+  "summary": {
+    "files": 4,
+    "lines": 87,
+    "languages": {
+      "vb6": {
+        "files": 4,
+        "lines": 87
+      }
+    },
+    "frameworks": [
+      "vb6"
+    ],
+    "entry_points": 5,
+    "functions": 7,
+    "side_effects": {
+      "db": 5,
+      "process": 1
+    },
+    "flows": 5,
+    "risk": {
+      "read_only": 1,
+      "low_risk_write": 3,
+      "high_risk": 1
+    }
+  },
+  "scan": {
+    "included_files": 4,
+    "excluded": {},
+    "ignore_files": [],
+    "exclude_patterns": [],
+    "notes": [
+      "1 of 6 VB6/VBA entry points are not listed: no side effect was found in them."
+    ]
+  },
+  "modules": [
+    {
+      "path": "clsOrder.cls",
+      "language": "vb6",
+      "name": "clsOrder.cls",
+      "lines": 12,
+      "imports": {},
+      "exports": {},
+      "functions": [
+        {
+          "qualname": "clsOrder.ClearVoids",
+          "line": 8,
+          "end_line": 12,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "db.Execute",
+              "line": 11,
+              "detail": "Payments",
+              "verb": "DELETE"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        }
+      ],
+      "classes": [
+        {
+          "name": "clsOrder",
+          "line": 1,
+          "bases": [],
+          "methods": [
+            "ClearVoids"
+          ],
+          "docstring": ""
+        }
+      ],
+      "parse_error": null
+    },
+    {
+      "path": "frmOrder.frm",
+      "language": "vb6",
+      "name": "frmOrder.frm",
+      "lines": 50,
+      "imports": {},
+      "exports": {},
+      "functions": [
+        {
+          "qualname": "frmOrder.Form_Load",
+          "line": 24,
+          "end_line": 35,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "read",
+              "call": "db.Execute",
+              "line": 28,
+              "detail": "Orders",
+              "verb": "SELECT"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "frmOrder.cmdSave_Click",
+          "line": 37,
+          "end_line": 46,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "read",
+              "call": "rs.Open",
+              "line": 40,
+              "detail": "Orders",
+              "verb": "SELECT"
+            },
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "rs!Packed",
+              "line": 43,
+              "detail": "Orders",
+              "verb": "update"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "frmOrder.lstOrders_Click",
+          "line": 48,
+          "end_line": 50,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        }
+      ],
+      "classes": [
+        {
+          "name": "frmOrder",
+          "line": 1,
+          "bases": [],
+          "methods": [
+            "Form_Load",
+            "cmdSave_Click",
+            "lstOrders_Click"
+          ],
+          "docstring": ""
+        }
+      ],
+      "parse_error": null
+    },
+    {
+      "path": "modMain.bas",
+      "language": "vb6",
+      "name": "modMain.bas",
+      "lines": 12,
+      "imports": {},
+      "exports": {},
+      "functions": [
+        {
+          "qualname": "modMain.Main",
+          "line": 7,
+          "end_line": 12,
+          "params": [],
+          "decorators": [],
+          "calls": [
+            "frmOrder.frm::frmOrder.Form_Load"
+          ],
+          "side_effects": [
+            {
+              "kind": "process",
+              "op": "write",
+              "call": "StartLedger",
+              "line": 8,
+              "detail": "OrchardDesk.dll",
+              "verb": ""
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {
+            "frmOrder.frm::frmOrder.Form_Load": 11
+          },
+          "method_branches": []
+        }
+      ],
+      "classes": [],
+      "parse_error": null
+    },
+    {
+      "path": "modPayments.bas",
+      "language": "vb6",
+      "name": "modPayments.bas",
+      "lines": 13,
+      "imports": {},
+      "exports": {},
+      "functions": [
+        {
+          "qualname": "modPayments.ReconcilePayments",
+          "line": 4,
+          "end_line": 7,
+          "params": [],
+          "decorators": [],
+          "calls": [
+            "clsOrder.cls::clsOrder.ClearVoids"
+          ],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {
+            "clsOrder.cls::clsOrder.ClearVoids": 6
+          },
+          "method_branches": []
+        },
+        {
+          "qualname": "modPayments.RefreshLedger",
+          "line": 9,
+          "end_line": 13,
+          "params": [
+            {
+              "name": "ledger",
+              "type": "Access.Application",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "unknown",
+              "call": "DoCmd.OpenQuery",
+              "line": 12,
+              "detail": "qryOrchardBalances",
+              "verb": "saved query"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        }
+      ],
+      "classes": [],
+      "parse_error": null
+    }
+  ],
+  "entry_points": [
+    {
+      "kind": "cli_command",
+      "framework": "vb6",
+      "handler": "modMain.bas::modMain.Main",
+      "file": "modMain.bas",
+      "line": 7,
+      "name": "modMain.Main",
+      "method": null,
+      "path": null,
+      "params": [],
+      "middleware": []
+    },
+    {
+      "kind": "cli_command",
+      "framework": "vb6",
+      "handler": "modPayments.bas::modPayments.ReconcilePayments",
+      "file": "modPayments.bas",
+      "line": 4,
+      "name": "modPayments.ReconcilePayments",
+      "method": null,
+      "path": null,
+      "params": [],
+      "middleware": []
+    },
+    {
+      "kind": "cli_command",
+      "framework": "vb6",
+      "handler": "modPayments.bas::modPayments.RefreshLedger",
+      "file": "modPayments.bas",
+      "line": 9,
+      "name": "modPayments.RefreshLedger",
+      "method": null,
+      "path": null,
+      "params": [
+        {
+          "name": "ledger",
+          "type": "Access.Application",
+          "required": true,
+          "location": null
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "message_handler",
+      "framework": "vb6",
+      "handler": "frmOrder.frm::frmOrder.Form_Load",
+      "file": "frmOrder.frm",
+      "line": 24,
+      "name": "frmOrder.Form_Load",
+      "method": null,
+      "path": null,
+      "params": [],
+      "middleware": []
+    },
+    {
+      "kind": "message_handler",
+      "framework": "vb6",
+      "handler": "frmOrder.frm::frmOrder.cmdSave_Click",
+      "file": "frmOrder.frm",
+      "line": 37,
+      "name": "frmOrder.cmdSave_Click",
+      "method": null,
+      "path": null,
+      "params": [],
+      "middleware": []
+    }
+  ],
+  "graph": {
+    "call_edges": [
+      {
+        "source": "modMain.bas::modMain.Main",
+        "target": "frmOrder.frm::frmOrder.Form_Load",
+        "kind": "call",
+        "line": 11
+      },
+      {
+        "source": "modPayments.bas::modPayments.ReconcilePayments",
+        "target": "clsOrder.cls::clsOrder.ClearVoids",
+        "kind": "call",
+        "line": 6
+      }
+    ],
+    "module_edges": [],
+    "resources": [
+      {
+        "id": "db:Orders",
+        "kind": "db",
+        "label": "Orders"
+      },
+      {
+        "id": "db:Payments",
+        "kind": "db",
+        "label": "Payments"
+      },
+      {
+        "id": "db:qryOrchardBalances",
+        "kind": "db",
+        "label": "qryOrchardBalances"
+      },
+      {
+        "id": "process:OrchardDesk.dll",
+        "kind": "process",
+        "label": "OrchardDesk.dll"
+      }
+    ],
+    "data_edges": [
+      {
+        "function": "clsOrder.cls::clsOrder.ClearVoids",
+        "resource": "db:Payments",
+        "op": "write"
+      },
+      {
+        "function": "frmOrder.frm::frmOrder.Form_Load",
+        "resource": "db:Orders",
+        "op": "read"
+      },
+      {
+        "function": "frmOrder.frm::frmOrder.cmdSave_Click",
+        "resource": "db:Orders",
+        "op": "read"
+      },
+      {
+        "function": "frmOrder.frm::frmOrder.cmdSave_Click",
+        "resource": "db:Orders",
+        "op": "write"
+      },
+      {
+        "function": "modMain.bas::modMain.Main",
+        "resource": "process:OrchardDesk.dll",
+        "op": "write"
+      },
+      {
+        "function": "modPayments.bas::modPayments.RefreshLedger",
+        "resource": "db:qryOrchardBalances",
+        "op": "unknown"
+      }
+    ],
+    "stats": {
+      "internal_calls": 2,
+      "unresolved_calls": 0,
+      "external_packages": []
+    }
+  },
+  "flows": [
+    {
+      "id": "modmain-main",
+      "name": "modMain.Main",
+      "entry_kind": "cli_command",
+      "entry_name": "modMain.Main",
+      "handler": "modMain.bas::modMain.Main",
+      "framework": "vb6",
+      "method": null,
+      "path": null,
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "modMain.bas::modMain.Main",
+          "line": 7,
+          "label": "modMain.Main -> modMain.Main",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "modMain.bas::modMain.Main",
+          "line": 8,
+          "label": "runs OrchardDesk.dll",
+          "effect_kind": "process",
+          "op": "write",
+          "resource": "process:OrchardDesk.dll",
+          "risk": "low_risk_write"
+        },
+        {
+          "order": 3,
+          "depth": 1,
+          "kind": "call",
+          "function": "frmOrder.frm::frmOrder.Form_Load",
+          "line": 11,
+          "label": "calls frmOrder.Form_Load",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 4,
+          "depth": 1,
+          "kind": "effect",
+          "function": "frmOrder.frm::frmOrder.Form_Load",
+          "line": 28,
+          "label": "reads Orders",
+          "effect_kind": "db",
+          "op": "read",
+          "resource": "db:Orders",
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "frmOrder.frm::frmOrder.Form_Load",
+        "modMain.bas::modMain.Main"
+      ],
+      "resources": [
+        {
+          "resource": "db:Orders",
+          "op": "read"
+        },
+        {
+          "resource": "process:OrchardDesk.dll",
+          "op": "write"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "runs a program outside the analyzed code; verify its effects",
+          "where": "modMain.bas:8"
+        }
+      ],
+      "authenticated": null,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "modpayments-reconcilepayments",
+      "name": "modPayments.ReconcilePayments",
+      "entry_kind": "cli_command",
+      "entry_name": "modPayments.ReconcilePayments",
+      "handler": "modPayments.bas::modPayments.ReconcilePayments",
+      "framework": "vb6",
+      "method": null,
+      "path": null,
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "modPayments.bas::modPayments.ReconcilePayments",
+          "line": 4,
+          "label": "modPayments.ReconcilePayments -> modPayments.ReconcilePayments",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 1,
+          "kind": "call",
+          "function": "clsOrder.cls::clsOrder.ClearVoids",
+          "line": 6,
+          "label": "calls clsOrder.ClearVoids",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 3,
+          "depth": 1,
+          "kind": "effect",
+          "function": "clsOrder.cls::clsOrder.ClearVoids",
+          "line": 11,
+          "label": "writes Payments",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:Payments",
+          "risk": "high_risk"
+        }
+      ],
+      "functions": [
+        "clsOrder.cls::clsOrder.ClearVoids",
+        "modPayments.bas::modPayments.ReconcilePayments"
+      ],
+      "resources": [
+        {
+          "resource": "db:Payments",
+          "op": "write"
+        }
+      ],
+      "risk": "high_risk",
+      "reasons": [
+        {
+          "level": "high_risk",
+          "text": "deletes Payments records",
+          "where": "clsOrder.cls:11"
+        }
+      ],
+      "authenticated": null,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "modpayments-refreshledger",
+      "name": "modPayments.RefreshLedger",
+      "entry_kind": "cli_command",
+      "entry_name": "modPayments.RefreshLedger",
+      "handler": "modPayments.bas::modPayments.RefreshLedger",
+      "framework": "vb6",
+      "method": null,
+      "path": null,
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "modPayments.bas::modPayments.RefreshLedger",
+          "line": 9,
+          "label": "modPayments.RefreshLedger -> modPayments.RefreshLedger",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "modPayments.bas::modPayments.RefreshLedger",
+          "line": 12,
+          "label": "queries qryOrchardBalances",
+          "effect_kind": "db",
+          "op": "unknown",
+          "resource": "db:qryOrchardBalances",
+          "risk": "low_risk_write"
+        }
+      ],
+      "functions": [
+        "modPayments.bas::modPayments.RefreshLedger"
+      ],
+      "resources": [
+        {
+          "resource": "db:qryOrchardBalances",
+          "op": "unknown"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "runs saved query qryOrchardBalances; its effects are not visible here",
+          "where": "modPayments.bas:12"
+        }
+      ],
+      "authenticated": null,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "frmorder-form-load",
+      "name": "frmOrder.Form_Load",
+      "entry_kind": "message_handler",
+      "entry_name": "frmOrder.Form_Load",
+      "handler": "frmOrder.frm::frmOrder.Form_Load",
+      "framework": "vb6",
+      "method": null,
+      "path": null,
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "frmOrder.frm::frmOrder.Form_Load",
+          "line": 24,
+          "label": "frmOrder.Form_Load -> frmOrder.Form_Load",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "frmOrder.frm::frmOrder.Form_Load",
+          "line": 28,
+          "label": "reads Orders",
+          "effect_kind": "db",
+          "op": "read",
+          "resource": "db:Orders",
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "frmOrder.frm::frmOrder.Form_Load"
+      ],
+      "resources": [
+        {
+          "resource": "db:Orders",
+          "op": "read"
+        }
+      ],
+      "risk": "read_only",
+      "reasons": [],
+      "authenticated": null,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "frmorder-cmdsave-click",
+      "name": "frmOrder.cmdSave_Click",
+      "entry_kind": "message_handler",
+      "entry_name": "frmOrder.cmdSave_Click",
+      "handler": "frmOrder.frm::frmOrder.cmdSave_Click",
+      "framework": "vb6",
+      "method": null,
+      "path": null,
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "frmOrder.frm::frmOrder.cmdSave_Click",
+          "line": 37,
+          "label": "frmOrder.cmdSave_Click -> frmOrder.cmdSave_Click",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "frmOrder.frm::frmOrder.cmdSave_Click",
+          "line": 40,
+          "label": "reads Orders",
+          "effect_kind": "db",
+          "op": "read",
+          "resource": "db:Orders",
+          "risk": "read_only"
+        },
+        {
+          "order": 3,
+          "depth": 0,
+          "kind": "effect",
+          "function": "frmOrder.frm::frmOrder.cmdSave_Click",
+          "line": 43,
+          "label": "writes Orders",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:Orders",
+          "risk": "low_risk_write"
+        }
+      ],
+      "functions": [
+        "frmOrder.frm::frmOrder.cmdSave_Click"
+      ],
+      "resources": [
+        {
+          "resource": "db:Orders",
+          "op": "write"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "writes Orders",
+          "where": "frmOrder.frm:43"
+        }
+      ],
+      "authenticated": null,
+      "middleware": [],
+      "truncated": false
+    }
+  ],
+  "tools": [],
+  "orchestration": {
+    "coordinator": {
+      "id": "coordinator",
+      "name": "Coordinator",
+      "role": "coordinator",
+      "description": "Understands the user's goal, routes it to the right specialist, and gathers approvals before any write. It holds no tools itself, so every data change goes through an approval point.",
+      "domain": "",
+      "flows": [],
+      "tool_flows": [],
+      "risk": "read_only"
+    },
+    "agents": [
+      {
+        "id": "operations-agent",
+        "name": "Operations agent",
+        "role": "operations",
+        "description": "Knows the 5 background flow(s) (scheduled jobs, queue consumers, CLI commands) so other agents can explain delayed effects. It has no tools; these flows aren't exposed directly.",
+        "domain": "operations",
+        "flows": [
+          "frmorder-cmdsave-click",
+          "frmorder-form-load",
+          "modmain-main",
+          "modpayments-reconcilepayments",
+          "modpayments-refreshledger"
+        ],
+        "tool_flows": [],
+        "risk": "high_risk"
+      }
+    ],
+    "approvals": [],
+    "notes": ""
+  },
+  "multimodal": [],
+  "roadmap": {
+    "phases": [
+      {
+        "id": "phase-1",
+        "name": "Phase 1: Read-only tools",
+        "summary": "No read-only HTTP flows were found; start by adding a lookup endpoint or review the excluded paths.",
+        "effort": "S",
+        "effort_days": 2,
+        "risk": "read_only",
+        "tool_flows": [],
+        "prerequisites": [
+          "Review each tool's description and input schema in the report",
+          "Point the generated config at a staging base URL"
+        ],
+        "exit_criteria": [
+          "Agents answer real questions using only these tools",
+          "Audit log reviewed for a week with no surprises"
+        ]
+      },
+      {
+        "id": "phase-2",
+        "name": "Phase 2: Low-risk writes with approval",
+        "summary": "No low-risk write tools were proposed; use this phase to put approvals and auth in place for phase 3.",
+        "effort": "S",
+        "effort_days": 2,
+        "risk": "read_only",
+        "tool_flows": [],
+        "prerequisites": [
+          "Decide the approval policy (who approves, which writes are auto-approved)"
+        ],
+        "exit_criteria": [
+          "Every write is attributable to an approver in the audit log",
+          "Rollback path tested for each write tool"
+        ]
+      },
+      {
+        "id": "phase-3",
+        "name": "Phase 3: Agent orchestration",
+        "summary": "Run a coordinator with 0 specialist agent(s) over the phase 1-2 tools.",
+        "effort": "S",
+        "effort_days": 4,
+        "risk": "read_only",
+        "tool_flows": [],
+        "prerequisites": [
+          "Human-approval UI or chat step wired to the coordinator",
+          "Spending/deletion limits agreed with the business owner",
+          "Incident runbook for a bad agent action"
+        ],
+        "exit_criteria": [
+          "High-risk calls happen only after a recorded human approval",
+          "End-to-end flows succeed on staging data"
+        ]
+      }
+    ]
+  }
+}

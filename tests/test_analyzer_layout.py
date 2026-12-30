@@ -49,7 +49,7 @@ def test_every_registered_analyzer_comes_from_a_language_folder():
 
     for analyzer in default_analyzers():
         module = type(analyzer).__module__
-        assert re.fullmatch(r"legacy2mcp\.analysis\.analyzers\.[a-z]+\.analyzer", module), module
+        assert re.fullmatch(r"legacy2mcp\.analysis\.analyzers\.[a-z0-9]+\.analyzer", module), module
 
 
 @pytest.mark.parametrize("language", LANGUAGES)

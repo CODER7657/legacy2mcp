@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from legacy2mcp.analysis.walk import walk
+from legacy2mcp.analysis.walk import read_source_text, walk
 
 
 def _touch(root: Path, rel: str, text: str = "x = 1\n") -> None:
@@ -83,3 +83,48 @@ def test_skips_oversized_files(tmp_path):
     result = walk(tmp_path)
     assert result.files == []
     assert result.excluded == {"too_large": 1}
+
+
+_VB_CLASS = 'VERSION 1.0 CLASS\nAttribute VB_Name = "Orders"\nOption Explicit\n'
+_OTHER_CLS = {
+    "Orders.cls": "public with sharing class Orders {\n  public void save() { insert o; }\n}\n",  # Apex
+    "thesis.cls": "\\NeedsTeXFormat{LaTeX2e}\n\\ProvidesClass{thesis}\n",
+    "Customer.cls": "CLASS Customer:\n  METHOD PUBLIC VOID save():\n  END METHOD.\nEND CLASS.\n",  # OpenEdge
+    "game.bas": "10 PRINT \"HELLO\"\n20 GOTO 10\n",
+}
+
+
+def _write(root: Path, files: dict[str, str]) -> None:
+    for name, text in files.items():
+        (root / name).parent.mkdir(parents=True, exist_ok=True)
+        (root / name).write_text(text, encoding="utf-8")
+
+
+def test_vb_files_are_told_from_other_languages_with_the_same_extension(tmp_path):
+    _write(tmp_path, {**_OTHER_CLS, "vb/Orders.cls": _VB_CLASS, "vb/Main.bas": "Option Explicit\n",
+                      "vb/frmA.FRM": 'VERSION 5.00\nBegin VB.Form frmA\nEnd\nAttribute VB_Name = "frmA"\n'})
+    result = walk(tmp_path)
+    assert [(f.rel, f.language) for f in result.files] == [
+        ("vb/Main.bas", "vb6"), ("vb/Orders.cls", "vb6"), ("vb/frmA.FRM", "vb6")]
+    assert result.excluded == {}
+
+
+def test_other_languages_cls_files_never_change_what_was_excluded(tmp_path):
+    _write(tmp_path, {"app.py": "x = 1\n", ".gitignore": "ignored/\n*.old.cls\n"})
+    before = walk(tmp_path)
+    _write(tmp_path, {**_OTHER_CLS, "a.old.cls": "x", "test_a.cls": "x"})
+    (tmp_path / "big.cls").write_text("x" * 1_000_001, encoding="utf-8")
+    assert walk(tmp_path) == before
+
+
+def test_excluded_vb_files_are_counted_in_a_vb_project(tmp_path):
+    _write(tmp_path, {"Main.bas": "Option Explicit\n", "Old.cls": _VB_CLASS, ".gitignore": "Old.cls\n"})
+    result = walk(tmp_path)
+    assert [f.rel for f in result.files] == ["Main.bas"]
+    assert result.excluded == {"gitignore": 1}
+
+
+def test_a_windows_1252_vb_file_keeps_its_accents(tmp_path):
+    path = tmp_path / "Main.bas"
+    path.write_bytes("Sub Größe()\nEnd Sub\n".encode("cp1252"))
+    assert read_source_text(path, "vb6").startswith("Sub Größe()")

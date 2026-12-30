@@ -206,6 +206,8 @@ def classify_effect(effect: SideEffect, resource_label: str = "") -> tuple[str, 
                 return LOW, "PL/SQL source could not be resolved; verify its effects"
             if effect.verb == "stored procedure":
                 return LOW, f"calls stored procedure {target}; its effects are not visible here"
+            if effect.verb == "saved query":
+                return LOW, f"runs saved query {target}; its effects are not visible here"
             return LOW, "runs SQL that couldn't be classified as read or write"
         if is_delete(effect):
             return HIGH, f"deletes {target} records"

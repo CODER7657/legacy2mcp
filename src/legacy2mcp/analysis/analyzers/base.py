@@ -10,6 +10,7 @@ from legacy2mcp.analysis.walk import SourceFile
 
 if TYPE_CHECKING:
     from legacy2mcp.analysis.analyzers.php.analyzer import PhpUnit
+    from legacy2mcp.analysis.analyzers.vb6.project import Vb6Unit
 
 
 @dataclass
@@ -98,6 +99,8 @@ class FileResult:
     cfml_application_guard: list[str] = field(default_factory=list)
     # PHP: what the file declares, until `link_php` has read every file.
     php: PhpUnit | None = None
+    # VB6 and VBA: the same, until `link_vb6`.
+    vb6: Vb6Unit | None = None
 
 
 class Analyzer(Protocol):

@@ -1,6 +1,6 @@
 # `legacy2mcp analyze`, `report` and `generate`
 
-Point legacy2mcp at a local Python, JavaScript/TypeScript, Java, Kotlin, Scala, Elixir, Ruby, Perl, PHP, Fortran, C++, ColdFusion, Classic ASP, VB.NET, Oracle PL/SQL or T-SQL (SQL Server) codebase and it
+Point legacy2mcp at a local Python, JavaScript/TypeScript, Java, Kotlin, Scala, Elixir, Ruby, Perl, PHP, Fortran, C++, ColdFusion, Classic ASP, VB.NET, VB6/VBA, Oracle PL/SQL or T-SQL (SQL Server) codebase and it
 tells you what the code does, which business flows exist, how risky each one
 is, which MCP tools to build and in what order. It can then generate the MCP
 server for the flows you approve.
@@ -160,13 +160,14 @@ fails the test.
 | `process` | `unknown` | low-risk write | runs a program outside the analyzed code (`system`, `popen`, `subprocess`, `child_process`, `Runtime.exec`, `exec.Command`, `Process.Start`, `execute_command_line`, ...); always a write, high-risk when the command is dynamic or `xp_cmdshell` |
 | `unresolved` | `read` | read-only | never recorded: an unresolved call is always `unknown` |
 | `unresolved` | `write` | low-risk write | never recorded: an unresolved call is always `unknown` |
-| `unresolved` | `unknown` | low-risk write | a call, include or unparsed code whose effects aren't known (PHP only) |
+| `unresolved` | `unknown` | low-risk write | a call, include or unparsed code whose effects aren't known (PHP and VB6/VBA only) |
 
 **Running another program** is a `process` effect in every analyzer: Python
 `subprocess`, `os.system`/`os.popen`/`os.exec*`/`os.spawn*` and asyncio
 subprocesses; Node `child_process`, `execa` and `shelljs.exec`; Java and Kotlin
 `Runtime.exec` and `ProcessBuilder.start`; Go `exec.Command`/`CommandContext`,
 `syscall.Exec` and `os.StartProcess`; VB.NET `Process.Start` and `Shell()`;
+VB6/VBA `Shell`, `WScript.Shell` `Run`/`Exec` and DLL functions;
 C/C++ `system`/`popen`/`exec*`; Fortran `execute_command_line`; T-SQL
 `xp_cmdshell`; PHP `exec`, `system`, `shell_exec`, `passthru`, `popen`,
 `proc_open`, `pcntl_exec` and backticks. A command made only of string literals
@@ -283,7 +284,7 @@ This is static analysis. Calls through dynamic dispatch, dependency
 injection containers, reflection, or variables whose type isn't visible
 locally aren't followed, so "read-only" means "no write was found". Treat
 the report as a map to review, not a proof. Python, JS/TS, Java, Kotlin, Scala, Elixir, Ruby, PHP, Perl, C++, Fortran,
-ColdFusion, Classic ASP, VB.NET, PL/SQL and T-SQL are currently supported;
+ColdFusion, Classic ASP, VB.NET, VB6/VBA, PL/SQL and T-SQL are currently supported;
 other languages are on the [roadmap](roadmap.md).
 
 PL/SQL analysis is deliberately limited to common static patterns.
@@ -796,6 +797,48 @@ accessors and partial-class merging are not analyzed in full. A file with an
 unterminated string or missing `End Sub`/`End Class` is marked with
 `parse_error` while the functions already read are kept. VB.NET files that are
 not valid UTF-8 are decoded as Windows-1252, like CFML.
+
+VB6 and VBA are read from exported source: `.bas`, `.cls` and `.frm` files,
+including Access forms and reports saved with `SaveAsText`. Code inside an
+`.xlsm`, `.accdb` or `.docm` has to be exported first (in the VBA editor:
+File > Export File). Files of other languages that use the same extensions,
+such as Apex or LaTeX classes and other BASICs, are skipped. Nothing is run and
+no parser package is needed.
+
+**Entry points.** Event handlers of forms, controls, workbooks, sheets and
+`WithEvents` variables, and procedures named in `OnAction` or `OnKey`, are
+`message_handler`; public macros without required parameters, `Sub Main`, and
+public procedures nothing in the project calls are `cli_command`;
+`Application.OnTime` gives a `scheduled_job`. `generate` does not turn them into
+tools. An entry point without any effect is counted in the scan notes, not
+listed, and so is code with an effect that no entry point leads to.
+
+**What can't be seen is never read-only.** A call to a procedure or object that
+isn't in the project, `CallByName`, `Eval`, a DLL function that isn't known to be
+harmless, a saved Access query and code that can't be parsed are reported as
+effects to review. A call goes to the same module first, then to a public
+procedure. If a repository holds several projects, the nearest module of that
+name is meant; with two equally near ones the call stays unresolved and both are
+followed.
+
+**Effects.** ADO and DAO (SQL, recordsets, saved queries, table and query
+definitions), Access `DoCmd`, files (`Open`, `Kill`, `FileSystemObject`), the
+registry, workbook and document contents, `MSXML2`/`WinHttp` requests, Outlook
+and CDO mail, `Shell` and DLL calls. SQL is followed through variables, branches,
+loops, jumps and procedures that change it; the worst text it can be decides.
+A field that is assigned (`rs!Total = 1`) counts as a write even without `Update`,
+because ADO saves it when the record changes. Connection strings, passwords and
+the path of a URL are not put in the report.
+
+**Not followed.** User controls (`.ctl`), project files (`.vbp`), the contents of
+saved queries and macros, forms bound to a table, printing, and events that start
+because code sets a control or a cell. Formatting, protecting or closing a
+document without saving it isn't counted. Some things look harmless and are not
+reported when the object or module they belong to isn't in the project: setting or
+reading a property (`x.Status = 5`, `n = x.NextNumber`), a function without
+brackets (`n = NextNumber` looks like a variable), and in a UserForm or an Access
+form, whose files don't list the controls, a method that controls have too
+(`Store.Clear`). Other methods of third-party controls are reported as unresolved.
 
 Classic ASP analysis scans `<% ... %>` VBScript blocks with a dependency-free
 tokenizer; `<script runat="server">` blocks and JScript pages are not parsed.

@@ -19,6 +19,7 @@ from pathlib import Path
 
 from legacy2mcp.analysis.asp_detection import include_targets, is_asp_include_text
 from legacy2mcp.analysis.sql_detection import sql_language
+from legacy2mcp.analysis.vb6_detection import looks_like_vb
 
 try:
     import pathspec
@@ -64,6 +65,10 @@ LANGUAGE_BY_EXT = {
     ".for": "fortran",
     ".php": "php",
     ".vb": "vbnet",
+    # Only files that hold VB6 or VBA code (vb6_detection.py): other languages use these too.
+    ".bas": "vb6",
+    ".cls": "vb6",
+    ".frm": "vb6",
 }
 
 # Files with no extension that are still source: Play's route table lives at
@@ -87,7 +92,7 @@ MAX_FILE_BYTES = 1_000_000
 # UTF-8: a ColdFusion page or component authored on a Windows box is usually
 # Windows-1252, and read as UTF-8 its accented text comes out as replacement
 # characters, which hides the path or table it was written in.
-WINDOWS_1252_LANGUAGES = {"cfml", "tsql", "vbnet"}
+WINDOWS_1252_LANGUAGES = {"cfml", "tsql", "vb6", "vbnet"}
 
 
 def _decode_source_text(raw: bytes, language: str) -> str:
@@ -267,6 +272,7 @@ def walk(root: Path, exclude: list[str] | None = None, include_tests: bool = Fal
         return None
 
     inc_candidates: list[SourceFile] = []
+    vb6_excluded: list[str] = []  # may be another language's files, so counted only in a VB project
 
     for dirpath, dirnames, filenames in os.walk(root):
         current = Path(dirpath)
@@ -307,9 +313,19 @@ def walk(root: Path, exclude: list[str] | None = None, include_tests: bool = Fal
                         reason = "too_large"
                 except OSError:  # vanished or unreadable mid-walk
                     reason = "unreadable"
+            if reason and language == "vb6":
+                vb6_excluded.append(reason)
+                continue
             if reason:
                 bump(reason)
                 continue
+            if language == "vb6":
+                try:
+                    if not looks_like_vb(read_source_text(full, language)):
+                        continue  # an Apex, LaTeX or OpenEdge .cls, a QBasic .bas
+                except OSError:
+                    vb6_excluded.append("unreadable")
+                    continue
             if full.suffix.lower() == ".sql":
                 try:
                     text = read_source_text(full, language)
@@ -327,6 +343,10 @@ def walk(root: Path, exclude: list[str] | None = None, include_tests: bool = Fal
                 continue
 
             result.files.append(SourceFile(path=full, rel=rel, language=language))
+
+    if any(source.language == "vb6" for source in result.files):
+        for reason in vb6_excluded:
+            bump(reason)
 
     if inc_candidates:
         kept_inc, unreadable_inc = _filter_asp_includes(result.files, inc_candidates)

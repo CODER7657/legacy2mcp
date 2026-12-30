@@ -13,8 +13,8 @@ description: >-
 `legacy2mcp analyze` reads source code statically and writes a report. It
 runs nothing from the analyzed code and, with `--no-ai`, sends nothing
 anywhere. It reads Python, JavaScript/TypeScript, Java, Kotlin, Scala, Go,
-C++, Fortran, PHP, Ruby, Perl, Elixir, VB.NET, Classic ASP, ColdFusion,
-PL/SQL and T-SQL.
+C++, Fortran, PHP, Ruby, Perl, Elixir, VB.NET, VB6/VBA, Classic ASP,
+ColdFusion, PL/SQL and T-SQL.
 
 ## 1. Run the analysis
 

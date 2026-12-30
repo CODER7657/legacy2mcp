@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **VB6 and VBA analyzer** (#70): `legacy2mcp analyze` reads exported `.bas`,
+  `.cls` and `.frm` files. Form, control, workbook and sheet events, macros and
+  `Application.OnTime` procedures become entry points. Effects cover ADO, DAO,
+  Access `DoCmd`, files, the registry, workbook contents, HTTP, mail, `Shell` and
+  DLL calls. A call that can't be followed is reported as an effect to review;
+  docs/analyze.md lists what isn't covered. Entry points without an effect are
+  counted, not listed. Built in, so no parser package is required.
+
 ### Fixed
 - **`analyze` reads the methods of a Flask route from a set** (`methods={"POST"}`),
   as it does from a list. Such a route was listed as a read-only `GET` with its tool

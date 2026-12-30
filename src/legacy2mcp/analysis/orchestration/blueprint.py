@@ -171,6 +171,8 @@ def find_multimodal(analysis: Analysis) -> list[MultimodalOpportunity]:
         for flow in analysis.flows:
             if kind == "voice" and (flow.entry_kind != "http_route" or flow.risk != rules.READ_ONLY):
                 continue  # voice suggestions only for read-only lookups
+            if flow.framework in ("vb6", "vba"):
+                continue  # a desktop program's `Form_Load` or `PrintInvoice` takes no upload
             entry = entries.get(flow.entry_name + "|" + flow.handler)
             # a number or a yes/no flag can't carry an image or a document, so `--scan-only` doesn't count
             params = [p.name for p in (entry.params if entry else []) if p.type not in _NON_MEDIA_TYPES]
