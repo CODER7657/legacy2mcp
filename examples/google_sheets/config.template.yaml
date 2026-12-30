@@ -1,0 +1,29 @@
+# A read-only MCP server over Google Sheets. Put your own spreadsheet IDs in, then:
+#   pip install "legacy2mcp[google-sheets]"
+#   export GOOGLE_APPLICATION_CREDENTIALS=/path/to/service-account-key.json
+#   legacy2mcp inspect --config examples/google_sheets/config.template.yaml
+# Or skip this file: `legacy2mcp init "https://docs.google.com/spreadsheets/d/<id>/edit"`
+# writes one for you.
+server:
+  name: google-sheets-demo
+
+adapters:
+  - id: finance
+    type: google_sheets
+    config:
+      # The NAME of an environment variable that holds the path of a
+      # service-account key file. Never the path or the key itself.
+      credentials_env: GOOGLE_APPLICATION_CREDENTIALS
+      spreadsheets:
+        # `name` is part of the tool names: finance_budget_q1_rows, ...
+        - name: budget
+          # From the URL: docs.google.com/spreadsheets/d/<spreadsheet_id>/edit
+          spreadsheet_id: REPLACE_ME_SPREADSHEET_ID
+          sheets: [Q1, Q2]         # expose just these sheets (default: every sheet)
+        - name: forecast
+          spreadsheet_id: REPLACE_ME_OTHER_SPREADSHEET_ID
+      cache_seconds: 60            # reuse what was read for this long; 0 turns caching off
+      max_rows_per_call: 200
+      # max_rows_loaded: 100000    # rows read per sheet; more are cut, and describe says so
+      # max_response_bytes: 52428800
+      # timeout_seconds: 30

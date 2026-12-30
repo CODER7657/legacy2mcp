@@ -91,6 +91,8 @@ dev = [
     "paramiko>=5.1,<6",
     # The spreadsheet adapter's Excel tests write small workbooks with openpyxl.
     "openpyxl>=3.1,<4",
+    # The Google Sheets adapter's tests sign in to a fake Google with a throwaway key.
+    "google-auth>=2.23,<3",
 ]
 # `legacy2mcp analyze` (whole-codebase analysis). Kept out of the core install
 # so the SOAP/DB/REST server path stays as light as it is today. Python is
@@ -152,6 +154,9 @@ msmq = ["pywin32>=306; sys_platform == 'win32'"]
 redis = ["redis>=5.0,<9"]
 # Spreadsheet adapter: Excel .xlsx/.xlsm (CSV needs nothing extra).
 spreadsheet = ["openpyxl>=3.1,<4"]
+# Google Sheets adapter: signs in with a service account; the Sheets API is
+# called through `requests` (already core). Imported lazily.
+google-sheets = ["google-auth>=2.23,<3"]
 # LDAP / Active Directory adapter client, imported lazily when an LDAP tool is called.
 ldap = ["ldap3>=2.9,<3"]
 # MQTT adapter client, imported lazily when an MQTT tool is called.

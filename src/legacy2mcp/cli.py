@@ -619,7 +619,8 @@ def _detect_source(args: argparse.Namespace) -> tuple[str, str]:
 
 def _resolve_source(args: argparse.Namespace, interactive: bool) -> tuple[str, str]:
     """Return (kind, value): kind is "wsdl" / "rest" / "webpage" / "html_file" / "db" / "github_url" / "local_path" /
-    "from_contract", or, from a detected target, also "openapi_url" / "openapi_file" / "postman" / "har"."""
+    "from_contract", or, from a detected target, also "openapi_url" / "openapi_file" / "postman" / "har" /
+    "spreadsheet" / "google_sheets"."""
     if getattr(args, "target", None):
         return _detect_source(args)
     if args.wsdl_url:
@@ -802,6 +803,32 @@ def _spreadsheet_config(path: str) -> tuple[dict, list[str]]:
     return config, todos
 
 
+def _google_sheets_config(spreadsheet_id: str) -> tuple[dict, list[str]]:
+    """A read-only `type: google_sheets` config for one spreadsheet. Nothing is
+    fetched: reading it needs a service-account key, which only the user can set up."""
+    credentials_env = "GOOGLE_APPLICATION_CREDENTIALS"
+    config = {
+        "server": {"name": "legacy-mcp"},
+        "adapters": [{
+            "id": "sheets",
+            "type": "google_sheets",
+            "config": {
+                "credentials_env": credentials_env,
+                "spreadsheets": [{"name": "main", "spreadsheet_id": spreadsheet_id}],
+            },
+        }],
+    }
+    todos = [
+        f"credentials_env: set the environment variable {credentials_env} to the path of a Google service-account "
+        f"key (JSON), or put the name of another variable here. Never put the path or the key in this file.",
+        "Share the spreadsheet with the service account's email address (Viewer is enough).",
+        "`name: main` is part of every tool name. Change it to a short name for this spreadsheet before you "
+        "connect an agent.",
+        "Every sheet is exposed. To expose only some, add `sheets: [Name, ...]` next to spreadsheet_id.",
+    ]
+    return config, todos
+
+
 def _cmd_init(args: argparse.Namespace) -> None:
     """Point legacy2mcp at a WSDL URL, a REST API URL, a website, or a
     GitHub repo / local path, and write a starter config.yaml. The
@@ -967,6 +994,10 @@ def _cmd_init(args: argparse.Namespace) -> None:
             source_label = value
             config, todos = _spreadsheet_config(value)
             spreadsheet_sheets = config.pop("_spreadsheet_sheets")
+
+        elif kind == "google_sheets":
+            source_label = f"https://docs.google.com/spreadsheets/d/{value}"
+            config, todos = _google_sheets_config(value)
 
         elif kind in ("openapi_file", "postman", "har"):
             source_label = value
@@ -1398,7 +1429,7 @@ def main(argv: list[str] | None = None) -> None:
         nargs="?",
         help=(
             "What to point at; legacy2mcp works out which kind it is. A URL (SOAP/WSDL, REST with an "
-            "OpenAPI spec, or a plain website), a git repo URL, a folder of source code, a file (WSDL, "
+            "OpenAPI spec, a Google Sheets spreadsheet, or a plain website), a git repo URL, a folder of source code, a file (WSDL, "
             "OpenAPI, Postman, HAR, contract.yaml, saved HTML page), or the NAME of an environment variable "
             "holding a database connection string. Prints what it detected and why. Use the flags below "
             "instead to force a choice."

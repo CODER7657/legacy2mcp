@@ -16,7 +16,8 @@ What it looks at, in order:
    Postman collection, HAR capture, contract.yaml/.html, saved HTML,
    Excel/CSV spreadsheet).
 3. A git repo URL (github.com, gitlab.com, bitbucket.org, `.git`, `git@`).
-4. An http(s) URL, probed with plain GETs (10 s timeout, size-capped):
+4. A Google Sheets URL, recognised by its address alone; nothing is fetched.
+5. Any other http(s) URL, probed with plain GETs (10 s timeout, size-capped):
    `?wsdl` in the URL; the page itself being a WSDL or an OpenAPI spec;
    `<url>?wsdl`; the usual OpenAPI paths; and finally, if the URL served
    a page, a website crawl.
@@ -46,6 +47,7 @@ OPENAPI_PATHS = ("/openapi.json", "/swagger.json", "/v1/openapi.json", "/api/ope
 
 _ENV_NAME = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _SCP_GIT = re.compile(r"^[\w.-]+@[\w.-]+:[\w./~-]+$")
+_GOOGLE_SHEET_PATH = re.compile(r"/spreadsheets/(?:u/\d+/)?d/(e/)?([A-Za-z0-9_-]+)(?:/|$)")
 _GIT_HOSTS = {"github.com", "www.github.com", "gitlab.com", "bitbucket.org"}
 
 # Connection-string scheme -> init kind/dialect. Order matters for prefixes.
@@ -175,7 +177,7 @@ def detect(target: str, fetch: Fetch = http_fetch, environ: dict[str, str] | Non
         return Detection("github_url", target, "it's a git repository URL; it will be cloned and scanned", "Source code repo")
 
     if scheme in {"http", "https"}:
-        return _from_url(target, fetch)
+        return _google_sheet(target) or _from_url(target, fetch)
 
     if _ENV_NAME.match(target):
         raise DetectError(
@@ -283,6 +285,22 @@ def _is_git_url(url: str) -> bool:
     segments = [s for s in parts.path.split("/") if s]
     # github.com/<owner>/<repo>, optionally /tree/<branch>... -- not github.com itself or a profile page.
     return parts.hostname.lower() in _GIT_HOSTS and len(segments) >= 2
+
+
+def _google_sheet(url: str) -> Detection | None:
+    parts = urlsplit(url)
+    match = _GOOGLE_SHEET_PATH.match(parts.path) if (parts.hostname or "").lower() == "docs.google.com" else None
+    if match is None:
+        return None
+    if match.group(1):  # /d/e/<id>/pubhtml: "Publish to web" links carry another id, which the API doesn't know
+        raise DetectError(
+            "That's a \"Publish to web\" link, which doesn't contain the spreadsheet's ID. Open the spreadsheet "
+            "itself and use the URL from the address bar (https://docs.google.com/spreadsheets/d/<id>/edit)."
+        )
+    return Detection(
+        "google_sheets", match.group(2), "the URL is a Google Sheets spreadsheet; each sheet becomes a read-only rows tool",
+        "Google Sheets",
+    )
 
 
 def _with_query(url: str, query: str) -> str:

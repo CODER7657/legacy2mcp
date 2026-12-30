@@ -160,6 +160,20 @@ export PARTNER_SFTP_KNOWN_HOSTS=$HOME/.ssh/known_hosts
 legacy2mcp inspect --config examples/file_drop/config.template.yaml
 ```
 
+## Google Sheets
+
+| File | What it shows |
+|------|---------------|
+| [`google_sheets/config.template.yaml`](google_sheets/config.template.yaml) | A template with two spreadsheets, one of them limited to some sheets, and the cache and row limits |
+
+```bash
+pip install "legacy2mcp[google-sheets]"
+export GOOGLE_APPLICATION_CREDENTIALS=$HOME/keys/sheets-reader.json
+legacy2mcp inspect --config examples/google_sheets/config.template.yaml
+```
+
+The adapter's tests use a fake Google server, not the real Sheets API.
+
 ## Healthcare messages (HL7 v2)
 
 | File | What it shows |

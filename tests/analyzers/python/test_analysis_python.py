@@ -2370,6 +2370,83 @@ def test_untracked_index_call_is_not_an_es_write():
     assert func.side_effects == []
 
 
+def test_kafka_producer_sends_are_side_effects():
+    result = _analyze("app.py", """
+        from kafka import KafkaProducer
+        from confluent_kafka import Producer
+        from aiokafka import AIOKafkaProducer
+
+        kp = KafkaProducer(bootstrap_servers="b:9092")
+        ck = Producer({"bootstrap.servers": "b:9092"})
+        aio = AIOKafkaProducer()
+
+        def publish():
+            kp.send("orders", b'{"id": 1}')
+            ck.produce("orders", b'{"id": 1}')
+            aio.send_and_wait("orders", b'{"id": 1}')
+            AIOKafkaProducer().send("orders", b'{"id": 1}')
+            kp.send(topic="orders", value=b'{"id": 1}')
+            ck.produce(topic="returns", value=b'{"id": 1}')
+
+        async def publish_async():
+            await aio.send_and_wait("orders", b'{"id": 1}')
+    """)
+    publish = next(f for f in result.module.functions if f.qualname == "publish")
+    assert [(e.kind, e.op, e.detail) for e in publish.side_effects] == [
+        ("queue", "write", "orders"),
+        ("queue", "write", "orders"),
+        ("queue", "write", "orders"),
+        ("queue", "write", "orders"),
+        ("queue", "write", "orders"),   # topic= keyword instead of a positional arg
+        ("queue", "write", "returns"),  # the keyword decides the detail here
+    ]
+    publish_async = next(f for f in result.module.functions if f.qualname == "publish_async")
+    assert [(e.kind, e.op, e.detail) for e in publish_async.side_effects] == [
+        ("queue", "write", "orders"),
+    ]
+
+
+def test_kafka_producer_variable_tracking():
+    result = _analyze("app.py", """
+        from kafka import KafkaProducer
+        from confluent_kafka import Producer
+
+        producer = KafkaProducer(bootstrap_servers="b:9092")
+
+        def publish():
+            producer.send("orders", b"x")
+            local = Producer({"bootstrap.servers": "b:9092"})
+            local.produce("returns", b"x")
+            producer.send(topic, b"x")
+    """)
+    func = next(f for f in result.module.functions if f.qualname == "publish")
+    assert [(e.kind, e.op, e.detail) for e in func.side_effects] == [
+        ("queue", "write", "orders"),
+        ("queue", "write", "returns"),
+        ("queue", "write", ""),  # a topic that is not a literal has no detail
+    ]
+
+
+def test_kafka_send_on_an_untracked_producer_is_still_a_queue_write():
+    result = _analyze("app.py", """
+        def publish(producer):
+            producer.send("orders", b"x")
+    """)
+    func = next(f for f in result.module.functions if f.qualname == "publish")
+    assert [(e.kind, e.op, e.detail) for e in func.side_effects] == [("queue", "write", "orders")]
+
+
+def test_bare_send_without_kafka_context_is_not_a_queue_write():
+    result = _analyze("app.py", """
+        def f(sock, client):
+            sock.send(b"data")
+            client.send("orders", b"x")
+            client.produce("orders", b"x")
+    """)
+    func = next(f for f in result.module.functions if f.qualname == "f")
+    assert func.side_effects == []
+
+
 def test_payment_sdk_calls_are_side_effects():
     result = _analyze("pay.py", """
         import mollie

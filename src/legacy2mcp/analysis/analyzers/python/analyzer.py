@@ -154,6 +154,14 @@ _ES_CLIENTS = {
     "opensearchpy.OpenSearch",
     "opensearchpy.AsyncOpenSearch",
 }
+# Kafka producer clients: kafka-python's `KafkaProducer`, confluent-kafka's
+# `Producer` and aiokafka's `AIOKafkaProducer`. `send`/`send_and_wait`/`produce`
+# say nothing about the receiver, so a call is only tagged when the producer
+# type is visible locally: a variable assigned from one of these constructors
+# in the same file, or a receiver named like a producer (one that arrives as a
+# parameter, so the flow can't come out read-only).
+_KAFKA_CLIENTS = {"kafka.KafkaProducer", "confluent_kafka.Producer", "aiokafka.AIOKafkaProducer"}
+_KAFKA_SEND_CALLS = {"send", "send_and_wait", "produce"}
 _FILE_WRITE_QUALIFIED = {"os.remove", "os.unlink", "os.rename", "os.makedirs", "shutil.rmtree", "shutil.move", "shutil.copy"}
 _FILE_WRITE_METHODS = {"write_text", "write_bytes", "unlink", "rmdir"}
 _REQUEST_CONTAINERS = {
@@ -585,6 +593,7 @@ def classify_call(
     es_vars: frozenset[str] = frozenset(),
     email_vars: frozenset[str] = frozenset(),
     db_vars: frozenset[str] = frozenset(),
+    kafka_vars: frozenset[str] = frozenset(),
 ) -> SideEffect | None:
     """Tag one call site with a side-effect kind, or None if it has none we can see."""
     qualified = imports.qualify(name)
@@ -613,6 +622,12 @@ def classify_call(
 
     if last in _QUEUE_CALLS or (last == "send_message" and re.search(r"sqs|queue", receiver, re.I)):
         return effect("queue", "write", receiver.split(".")[-1] if last in {"delay", "apply_async"} else "")
+    # Kafka producers: the topic is the first argument, or the `topic` keyword, when a literal.
+    if last in _KAFKA_SEND_CALLS and (segs[0] in kafka_vars or re.search(r"producer|kafka", receiver, re.I)):
+        topic = _str_const(call.args[0]) if call.args else None
+        if topic is None:
+            topic = next((_str_const(kw.value) for kw in call.keywords if kw.arg == "topic"), None)
+        return effect("queue", "write", topic or "")
 
     if qualified.startswith(_HTTP_LIBS):
         url = _str_template(call.args[0]) if call.args else None
@@ -693,12 +708,14 @@ class _FunctionVisitor(ast.NodeVisitor):
         es_vars: frozenset[str] = frozenset(),
         email_vars: frozenset[str] = frozenset(),
         db_vars: frozenset[str] = frozenset(),
+        kafka_vars: frozenset[str] = frozenset(),
     ):
         self.imports = imports
         self.redis_vars = redis_vars
         self.es_vars = es_vars
         self.email_vars = email_vars
         self.db_vars = db_vars
+        self.kafka_vars = kafka_vars
         self.calls: set[str] = set()
         self.effects: list[SideEffect] = []
         self.request_methods: set[str] = set()
@@ -720,7 +737,8 @@ class _FunctionVisitor(ast.NodeVisitor):
             effect = None
             if id(node) not in self._chained:
                 effect = classify_call(
-                    node, name, self.imports, self.redis_vars, self.es_vars, self.email_vars, self.db_vars
+                    node, name, self.imports, self.redis_vars, self.es_vars, self.email_vars, self.db_vars,
+                    self.kafka_vars
                 )
                 if effect:
                     self.effects.append(effect)
@@ -1278,10 +1296,11 @@ class PythonAnalyzer:
         redis_vars = self._client_vars(tree, imports, _REDIS_CLIENTS)
         es_vars = self._client_vars(tree, imports, _ES_CLIENTS)
         email_vars = self._client_vars(tree, imports, _EMAIL_CLIENTS)
+        kafka_vars = self._client_vars(tree, imports, _KAFKA_CLIENTS)
         db_vars = self._db_vars(tree, imports)
 
         def add_function(node: ast.FunctionDef | ast.AsyncFunctionDef, qualname: str) -> None:
-            visitor = _FunctionVisitor(imports, redis_vars, es_vars, email_vars, db_vars)
+            visitor = _FunctionVisitor(imports, redis_vars, es_vars, email_vars, db_vars, kafka_vars)
             for stmt in node.body:
                 visitor.visit(stmt)
             http_methods = set(visitor.request_methods)
