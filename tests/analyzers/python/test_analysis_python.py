@@ -272,6 +272,21 @@ def test_a_set_of_methods_keeps_the_order_of_the_source():
     assert [e.method for e in result.entry_points] == ["PUT", "DELETE", "GET", "POST"]
 
 
+@pytest.mark.parametrize("form", _ROUTE_FORMS)
+@pytest.mark.parametrize("methods, expected", [
+    ('{"post", "POST"}', ["POST"]),
+    ('{"POST", "POST"}', ["POST"]),
+    ('["post", "POST"]', ["POST"]),
+    ('("Get", "GET", "get")', ["GET"]),
+    ('["PUT", "get", "put", "GET", "PUT"]', ["GET", "PUT"]),
+])
+def test_a_method_named_twice_gives_one_route(tmp_path, form, methods, expected):
+    (tmp_path / "app.py").write_text(_ROUTE_FORMS[form].replace("METHODS", methods), encoding="utf-8")
+    analysis = run_analysis(tmp_path)
+    assert sorted(flow.method for flow in analysis.flows) == expected
+    assert len(analysis.tools) == len(expected)
+
+
 @pytest.mark.parametrize("methods", ['{"POST", EXTRA}', '{"POST", *EXTRA}', '{"POST", 1}', '{"POST"} | EXTRA', 'set(["POST"])', "METHODS"])
 @pytest.mark.parametrize("form, routes", [
     ("route", [_GET]), ("add_url_rule", [_GET]), ("class view", [_DELETE, _GET, _POST]),
