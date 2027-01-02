@@ -62,7 +62,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
   (`.dfm`, `.lfm`, `.fmx`, text or binary). Form events, `message` methods and
   WebBroker actions become flows, and SQL is followed from the form file and through
   the code. A stored procedure, SQL that can't be followed or a call into a missing
-  unit is reported for review. DataSnap and RAD Server are not covered yet.
+  unit is reported for review.
+
+- **`analyze` reads DataSnap and RAD Server** (#71): the methods of a DataSnap server class
+  and the resources of RAD Server become HTTP routes, with the URL that Delphi makes from
+  the names and attributes. Components that write without any code
+  (`TEMSDataSetResource`, `TEMSFileResource`, `TDataSetProvider`) are listed as writes, and a
+  DataSnap login check that accepts everyone is not counted as a check. A route, also one
+  of WebBroker, that changes a dataset in memory of another module is now a write.
 
 ### Changed
 - **Snowflake sessions ignore secondary roles** (#94): the database adapter runs

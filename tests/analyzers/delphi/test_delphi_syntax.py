@@ -93,7 +93,7 @@ def body(statements: str, errors: int = 0) -> str:
     ("if L.IsType<string> then c; x := (a < b) or (c > d);", "branch<c>; x := (or (< a b) (> c d))"),
     ("Doc.Range(start := 0, end := 9); Write(x:8:2);", "Doc.Range(0, 9); Write(x)"),
     ("s += 'x';", "s += 'x'"),
-    ("x := a is not B; y := c not in [1, 2..3];", "x := (is a B); y := (in c (set 1 2))"),
+    ("x := a is not B; y := c not in [1, 2..3];", "x := (is a B); y := (in c (set 1 (.. 2 3)))"),
     ("x := if a then 'b' else 'c';", "x := (if a 'b' 'c')"),
     ("{$I part.inc} a;", "?include; a"),
 ])

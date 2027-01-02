@@ -80,6 +80,9 @@ TYPES: dict[str, str] = {
     "tthread": "thread", "ttask": "thread", "tparallel": "thread", "titask": "thread", "itask": "thread",
     "variant": "ole", "olevariant": "ole", "idispatch": "ole", "twordapplication": "ole", "texcelapplication": "ole", "tolecontainer": "ole",
     "twebactions": "web actions", "twebactionitem": "web action", "twebrequest": "object", "twebresponse": "object", "tisapirequest": "object",
+    # What a server gets and answers. The users and groups that an endpoint can change are not among the safe members
+    "tendpointcontext": "answer", "tendpointrequest": "answer", "tendpointresponse": "answer", "eemshttperror": "answer",
+    "tfdjsondatasetswriter": "answer", "tfdjsondatasetsreader": "answer", "tfdjsondeltaswriter": "answer", "tfdjsondeltasapplyupdates": "deltas",
     "tapplication": "application", "tform": "form", "tcustomform": "form", "tdatamodule": "form", "tframe": "form", "tcustomframe": "form",
     "tservice": "form", "tserviceapplication": "application", "twebmodule": "form", "tcustomwebdispatcher": "form", "twebdatamodule": "form",
     "tquickrep": "report", "tinterfacedobject": "object", "tobject": "any",
@@ -211,6 +214,7 @@ EFFECTS: dict[str, dict[str, tuple[str, str, str, str]]] = {
     "memory": {"applyupdates": _EDITS["applyupdates"], "savetofile": _FILE, "loadfromfile": _READ, "open": ("load", "", "", ""),
                **{name: ("memory", "", "", "") for name in _EDITS if name != "applyupdates"},
                **{name: effect for name, effect in _QUERY.items() if effect == _MOVE}},
+    "deltas": {"applyupdates": ("db", "write", "update", "")},
     "connection": {
         **dict.fromkeys(("execsql", "execute", "executedirect", "execsqlscalar", "executeimmediate", "execsqldirect", "executesql", "execproc",
                          "query", "executescript", "queryvalue"), _RUN),
@@ -294,8 +298,9 @@ DATA_VERBS = re.compile(r"(?:post|postdata|execsql\w*|execproc|execute(?:sql|scr
 # On an object whose type is not known because a library gave it: `Items[0].SendCommand`
 PART_VERBS = re.compile(r"(?:do|run|exec|execute|save|store|post|send|update|write|apply|process|import|export|commit|call|load|register|sync|upload|download)(?!from)\w*$")
 PART_SAFE = words("savetostream savetoclipboardformat updatelistview updatewindowstate loadfromresourcename savetofieldstream")
+REPLACES = words("loadfromfile copydataset data xmldata xmlrecords cancelupdates")  # the records of a dataset in memory
 # Here a member that isn't listed is reported, not passed over
-STRICT = frozenset((*DATASETS, "command", "connection", "updatesql", "http", "rest", "smtp", "ftp", "socket", "browser", "process", "zip", "batch",
+STRICT = frozenset((*DATASETS, "command", "connection", "updatesql", "http", "rest", "smtp", "ftp", "socket", "browser", "process", "zip", "batch", "answer", "deltas",
                     "TFile", "TDirectory", "ole", "unknown", "report"))
 _DATASET_SAFE = (
     " fieldbyname findfield fields fieldvalues fieldcount params parambyname parameters findparam parameterbyname eof bof isempty recordcount"
@@ -316,6 +321,11 @@ _DATASET_SAFE = (
     " endupdate"
 )
 SAFE = {
+    "answer": words(
+        "body params method resource basepath headers segments clienthost statuscode contenttype tenant endpointname raisebadrequest raisenotfound"
+        " raiseunauthorized raiseforbidden raiseerror raisenotacceptable raiseduplicate raiseinternalerror listadd getlistvalue getlistvaluebyname"
+        " getlistcount getlistkey getlistitems"
+    ),
     **{tag: words(_DATASET_SAFE) for tag in (*DATASETS, "command")},
     "connection": words(
         "close disconnect connected starttransaction commit rollback begintrans committrans rollbacktrans intransaction ping getfieldnames"
@@ -401,6 +411,7 @@ SQL_PROPERTIES = {
 TABLE_PROPERTIES = {"tablename": "table", "storedprocname": "proc", "procedurename": "proc", "storedproc": "proc"}
 # The type of what a member gives, for the members that matter: (tag, member) -> tag
 MEMBERS: dict[tuple[str, str], str] = {
+    ("answer", "request"): "answer", ("answer", "response"): "answer",
     **{(tag, name): "field" for tag in (*DATASETS, "command") for name in ("fieldbyname", "findfield")},
     **{(tag, "fields"): "fields" for tag in (*DATASETS, "command")},
     **{(tag, "fieldvalues"): "field values" for tag in DATASETS},

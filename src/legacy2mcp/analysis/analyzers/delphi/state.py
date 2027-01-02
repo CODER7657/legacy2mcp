@@ -23,7 +23,7 @@ from legacy2mcp.analysis.analyzers.delphi.values import (
 
 ANY = "?"  # an object that can't be told
 _MAX_SQL = 24
-_MAX_DEPTH = 10
+_MAX_CONSTANTS = 50  # that lead to each other
 
 
 class Run(NamedTuple):
@@ -91,6 +91,7 @@ class World:
         self.held_before: dict[str, dict[tuple[str, str, str], Type]] = {}
         self.routes: dict[str, Route] = {}
         self._same: dict[str, str] = {}
+        self._constants: dict[tuple[str, str, int], Texts] = {}
         self._reach: dict[str, set[str]] = {}
         self._components: dict[str, list[Placed]] = {}
         for form in project.forms:
@@ -269,8 +270,16 @@ class World:
     # -- constants ------------------------------------------------------------
 
     def constant(self, home: Unit, constant: Constant, depth: int = 0) -> Texts:
-        found = [self._constant_text(home, value, depth) for value in constant.values]
-        return union(*found) or NOTHING_KNOWN
+        key = (home.path, constant.name, constant.line)
+        if key not in self._constants:
+            self._constants[key] = NOTHING_KNOWN  # until it is read: `A = A + B` in broken code
+            found = [self._constant_text(home, value, depth) for value in constant.values]
+            self._constants[key] = union(*found) or NOTHING_KNOWN
+        return self._constants[key]
+
+    def written(self, home: Unit, expr: Expr) -> Texts:
+        """The texts of an expression outside of a routine: what an attribute is given."""
+        return self._constant_text(home, expr, 0)
 
     def _constant_text(self, home: Unit, expr: Expr, depth: int) -> Texts:
         if isinstance(expr, Str):
@@ -278,12 +287,15 @@ class World:
         if isinstance(expr, Op) and expr.op in ("+", "set"):
             pieces = [self._constant_text(home, item, depth) for item in expr.items]
             return join(pieces) if expr.op == "+" else union(*pieces)
-        if isinstance(expr, Chain) and expr.name and depth < _MAX_DEPTH:
-            name = (expr.parts[-1].name if expr.parts else expr.name).lower()
+        if isinstance(expr, Chain) and expr.name and depth < _MAX_CONSTANTS:
+            *scope, name = [expr.name.lower(), *(part.name.lower() for part in expr.parts)]
             if name in api.CONSTANTS:
                 return (api.CONSTANTS[name],)
-            other = self.project.constant(home, name)
-            if other is not None and other[1].values and other[1].values[0] is not expr:
+            other = self.project.constant(home, name, ".".join(scope))
+            if other is None and scope:  # `TPaths.ORDERS`
+                classes = self.project.find_classes(".".join(scope), home)
+                other = next(((c.unit, one) for c in classes for one in c.decl.constants if one.name.lower() == name), None)
+            if other is not None:
                 return self.constant(other[0], other[1], depth + 1)
         return NOTHING_KNOWN
 

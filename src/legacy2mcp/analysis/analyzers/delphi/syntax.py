@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from dataclasses import dataclass, field
+from typing import NamedTuple
 
 from legacy2mcp.analysis.analyzers.delphi.lexer import RESERVED, Token, lex
 
@@ -87,6 +88,7 @@ class Do:
 
     line: int
     expr: Expr
+    raises: bool = False
 
 
 @dataclass
@@ -157,6 +159,13 @@ class Param:
     written: str = ""  # the type for the report, as in the source
 
 
+class Attribute(NamedTuple):
+    """`[ResourceSuffix('list', '/')]` before a class, a field or a method."""
+
+    name: str  # in lower case
+    args: list[Expr]
+
+
 @dataclass
 class Header:
     kind: str  # "procedure", "function", "constructor", "destructor" or "operator"
@@ -169,6 +178,7 @@ class Header:
     words: set[str] = field(default_factory=set)  # directives: virtual, override, external, ...
     message: bool = False
     library: str = ""
+    attributes: list[Attribute] = field(default_factory=list)
 
 
 @dataclass
@@ -202,6 +212,9 @@ class ClassType:
     properties: dict[str, Property] = field(default_factory=dict)
     constants: list[Constant] = field(default_factory=list)
     renamed: dict[str, str] = field(default_factory=dict)  # `procedure IStore.Save = Keep`
+    attributes: list[Attribute] = field(default_factory=list)
+    marks: dict[str, list[Attribute]] = field(default_factory=dict)  # field in lower case -> its attributes
+    places: dict[str, int] = field(default_factory=dict)  # field in lower case -> its line
 
 
 @dataclass
@@ -294,6 +307,12 @@ def _with_nested(routines: list[Routine]) -> Iterator[Routine]:
         todo += routine.nested
 
 
+def _both(one: list[Attribute], other: list[Attribute]) -> list[Attribute]:
+    """Those of two readings: `{$IFDEF A} [ResourceName('a')] {$ELSE} [ResourceName('b')] {$ENDIF}`"""
+    known = {repr(attribute) for attribute in one}
+    return one + [attribute for attribute in other if repr(attribute) not in known]
+
+
 def _merge(file: PasFile, other: PasFile) -> None:
     """Another reading of the same text, with other sides of its conditions."""
     file.uses += [name for name in other.uses if name not in file.uses]
@@ -315,8 +334,17 @@ def _merge(file: PasFile, other: PasFile) -> None:
         mine.bases += [b for b in cls.bases if b not in mine.bases]
         mine.fields = {**cls.fields, **mine.fields}
         mine.shown = {**cls.shown, **mine.shown}
+        for name, marks in cls.marks.items():
+            mine.marks[name] = _both(mine.marks.get(name, []), marks)
+        mine.places = {**cls.places, **mine.places}
+        mine.attributes = _both(mine.attributes, cls.attributes)
         mine.properties = {**cls.properties, **mine.properties}
-        known = {(m.name, m.line) for m in mine.methods}
+        lines_of = {(m.name, m.line): m for m in mine.methods}
+        for method in cls.methods:
+            if (method.name, method.line) in lines_of:
+                same = lines_of[method.name, method.line]
+                same.attributes = _both(same.attributes, method.attributes)
+        known = lines_of.keys()
         mine.methods += [m for m in cls.methods if (m.name, m.line) not in known]
     for routines, others in ((file.routines, other.routines), (file.setup, other.setup)):
         known = {(r.header.owner, r.header.name, r.line, r.code) for r in routines}
@@ -336,6 +364,7 @@ class _Parser:
         self.in_body = 0
         self.result = PasFile()
         self.section = "interface"
+        self.nested = 0  # classes that are being read
         self.token = tokens[0]
         self.key = ""
         self._settle()
@@ -547,9 +576,10 @@ class _Parser:
     # -- types ----------------------------------------------------------------
 
     def types(self) -> None:
+        marks: list[Attribute] = []
         while self.token.kind == "word" and (self.key not in RESERVED or self.key == "generic") or self.key == "[":
             if self.key == "[":
-                self.skip_brackets()
+                marks += self.attributes()
                 continue
             if self.key in _VISIBILITY | {"strict"} and self.peek() != "=":
                 return
@@ -567,6 +597,9 @@ class _Parser:
             shown = self.type_(name, line)
             if len(self.result.classes) == before and shown:
                 self.result.aliases[name.lower()] = shown
+            elif len(self.result.classes) > before:
+                self.result.classes[before].attributes = marks
+            marks = []
             self.hints()
             self.expect(";")
             self.conventions()
@@ -698,8 +731,37 @@ class _Parser:
         self.expect("end")
         return cls.name.lower()
 
+    def attributes(self) -> list[Attribute]:
+        """`[ResourceName('orders'), AllowAnonymous]`. What can't be read is left out."""
+        start, depth = self.at, self.depth
+        self.skip_brackets()
+        after = self.at
+        self.at = start
+        self._settle()
+        self.advance()
+        found: list[Attribute] = []
+        try:
+            while self.at < after - 1:
+                name = self.dotted().lower().rpartition(".")[2].removesuffix("attribute")
+                found.append(Attribute(name, self.arguments(")") if self.accept("(") else []))
+                if not self.accept(","):
+                    break
+        except _Failed:
+            self.depth = depth
+        self.at = after
+        self._settle()
+        return found
+
     def members(self, cls: ClassType) -> None:
+        self.nested += 1
+        try:
+            self._members(cls)
+        finally:
+            self.nested -= 1
+
+    def _members(self, cls: ClassType) -> None:
         visibility = "published" if cls.kind == "class" else "public"
+        marks: list[Attribute] = []
         while not self.ended and self.key != "end":
             start, key = self.at, self.key
             try:
@@ -711,7 +773,8 @@ class _Parser:
                 elif key == ";" or key == "{include":
                     self.advance()
                 elif key == "[":
-                    self.skip_brackets()
+                    marks += self.attributes()
+                    continue
                 elif key == "class" and self.peek() in ("var", "property", "threadvar", *_ROUTINES):
                     self.advance()
                 elif key in ("var", "threadvar"):
@@ -723,7 +786,7 @@ class _Parser:
                     self.advance()
                     self.types()
                 elif key in _ROUTINES:
-                    self.method(cls, visibility)
+                    self.method(cls, visibility, marks)
                 elif key == "property":
                     self.advance()
                     prop = self.property_()
@@ -735,25 +798,27 @@ class _Parser:
                 elif key in RESERVED:
                     return
                 else:
-                    self.fields(cls)
+                    self.fields(cls, marks)
             except _Failed as failed:
                 self.error(str(failed))
                 self.skip_to(";", "end", *_VISIBILITY, *_ROUTINES)
+            if key != "class":  # of `class procedure`
+                marks = []
             if self.at == start:
                 self.advance()
 
-    def method(self, cls: ClassType, visibility: str) -> None:
+    def method(self, cls: ClassType, visibility: str, marks: list[Attribute]) -> None:
         header = self.header()
         if self.key == "=":  # `procedure IStore.Save = Keep;`
             self.advance()
             cls.renamed[f"{header.owner}.{header.name}".lower()] = self.name().lower()
             self.accept(";")
             return
-        header.owner, header.visibility = cls.name, visibility
+        header.owner, header.visibility, header.attributes = cls.name, visibility, marks
         cls.methods.append(header)
 
-    def fields(self, cls: ClassType) -> None:
-        names = [self.name()]
+    def fields(self, cls: ClassType, marks: list[Attribute] | None = None) -> None:
+        line, names = self.token.line, [self.name()]
         while self.accept(","):
             names.append(self.name())
         self.expect(":")
@@ -761,6 +826,9 @@ class _Parser:
         for name in names:
             cls.fields[name.lower()] = kind
             cls.shown[name.lower()] = name
+            cls.places[name.lower()] = line
+            if marks:
+                cls.marks[name.lower()] = marks
         self.hints()
         if self.key not in ("end", ")"):
             self.expect(";")
@@ -955,7 +1023,7 @@ class _Parser:
         self.accept(";")
         while (self.key in _DIRECTIVES or self.key == "[") and self.peek() not in (":", ",", "="):
             if self.key == "[":
-                if self.tokens[self.at + 1].kind != "string" and self.section == "interface":
+                if self.tokens[self.at + 1].kind != "string" and (self.section == "interface" or self.nested):
                     return  # an attribute of what follows
                 self.skip_brackets()
                 self.accept(";")
@@ -1129,7 +1197,7 @@ class _Parser:
         elif key == "raise":
             self.advance()
             if self.key not in _ENDS_STATEMENT or self.token.kind == "string":
-                found.append(Do(line, self.expression()))
+                found.append(Do(line, self.expression(), raises=True))
                 if self.accept("at"):
                     self.expression()
         elif key == "goto":
@@ -1394,7 +1462,10 @@ class _Parser:
                 self.advance()
                 self.advance()
             value = self.expression()
-            while self.accept(":") or self.accept(".."):  # `x:8:2`, and `1..5` in a set
+            if self.key == "..":  # `1..5` in a set
+                line = self.advance().line
+                value = Op(line, "..", [value, self.expression()])
+            while self.accept(":"):  # `x:8:2`
                 self.expression()
             found.append(value)
             if self.key not in (",", close):

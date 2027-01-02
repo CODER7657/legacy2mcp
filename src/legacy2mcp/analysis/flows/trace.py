@@ -31,7 +31,8 @@ MAX_DEPTH = 8
 MAX_STEPS = 150
 # PHP, VB6, VBA, OpenEdge ABL and Delphi: a flow whose handler is unresolved, or that is too long to follow to its
 # end, is not read-only, whatever its method.
-_UNRESOLVED_NEVER_READ = {"laravel", "symfony", "php", "vb6", "vba", "pasoe", "openedge-abl", "delphi", "webbroker"}
+_UNRESOLVED_NEVER_READ = {"laravel", "symfony", "php", "vb6", "vba", "pasoe", "openedge-abl", "delphi", "webbroker", "datasnap",
+                          "radserver"}
 _OP_RANK = {"read": 0, "unknown": 1, "write": 2}
 _EFFECT_VERB = {
     ("db", "read"): "reads", ("db", "write"): "writes", ("db", "unknown"): "queries",

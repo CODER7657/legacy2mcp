@@ -18,6 +18,7 @@ from legacy2mcp.analysis.analyzers.base import FileResult
 from legacy2mcp.analysis.analyzers.delphi.body import Body
 from legacy2mcp.analysis.analyzers.delphi.forms import Component, read_form
 from legacy2mcp.analysis.analyzers.delphi.project import ClassInfo, Form, Proc, Project, Unit
+from legacy2mcp.analysis.analyzers.delphi.servers import DATASNAP, RADSERVER, server_entries
 from legacy2mcp.analysis.analyzers.delphi.state import Route, World, value_texts
 from legacy2mcp.analysis.analyzers.delphi.syntax import Header, Routine, parse
 from legacy2mcp.analysis.analyzers.delphi.values import GAP
@@ -33,7 +34,7 @@ from legacy2mcp.analysis.model import (
 )
 from legacy2mcp.analysis.walk import SourceFile
 
-FRAMEWORKS = ("delphi", "webbroker")
+FRAMEWORKS = ("delphi", "webbroker", DATASNAP, RADSERVER)
 _PASSES = 3  # the last one records; the ones before collect what the routines tell each other
 _MAX_CAPTION = 60
 _MAX_CAPTIONS = 3
@@ -92,9 +93,9 @@ def _params(header: Header) -> list[Param]:
 
 
 def _new(unit: Unit, module: Module, routine: Routine, qualname: str, owner: ClassInfo | None = None, outer: Proc | None = None) -> Proc:
-    taken = {proc.qualname for proc in unit.all_procs}
-    if qualname in taken:
+    if qualname in unit.taken:
         qualname = f"{qualname} (line {routine.line})"
+    unit.taken.add(qualname)
     function = Function(qualname=qualname, line=routine.line, end_line=routine.end_line, params=_params(routine.header))
     proc = Proc(unit, qualname, function, owner, outer, [routine])
     unit.all_procs.append(proc)
@@ -131,8 +132,10 @@ def _add(unit: Unit, module: Module, routine: Routine) -> None:
 # -- the whole project --------------------------------------------------------
 
 
-def link_delphi(results: list[FileResult]) -> dict[str, list[str]]:
-    """Fill in the calls, effects and entry points. Gives the captions of the controls that run each handler."""
+def link_delphi(results: list[FileResult], notes: list[str]) -> dict[str, list[str]]:
+    """Fill in the calls, effects and entry points, and add to the notes what stays unknown.
+
+    Gives the captions of the controls that run each handler."""
     linked = {r.module.path: r for r in results if r.delphi is not None}
     if not linked:
         return {}
@@ -140,6 +143,11 @@ def link_delphi(results: list[FileResult]) -> dict[str, list[str]]:
     forms = [r.delphi for r in linked.values() if isinstance(r.delphi, Form)]
     world = World(Project(units, forms))
     handlers, captions, entries = _form_events(world)
+
+    def new(unit: Unit, routine: Routine, name: str, owner: ClassInfo) -> Proc:
+        return _new(unit, linked[unit.path].module, routine, name, owner)
+
+    entries += server_entries(world, new, handlers, notes)
     procs = [proc for unit in units for proc in unit.all_procs]
     for number in range(_PASSES):
         for proc in procs:
@@ -150,6 +158,7 @@ def link_delphi(results: list[FileResult]) -> dict[str, list[str]]:
                 proc.function.calls = sorted(body.calls)
                 proc.function.call_sites = body.calls
                 proc.pushed = body.pushed
+                proc.in_memory = body.in_memory
         if number < _PASSES - 1:
             world.next_pass()
     for proc in procs:
@@ -161,6 +170,7 @@ def link_delphi(results: list[FileResult]) -> dict[str, list[str]]:
             _run_setup(unit)
             entries.append(_entry(unit.main, "cli_command"))
     entries += [entry for route in world.routes.values() for entry in _routes(world, route)]
+    _shared_memory(world, procs, entries)
     called = {callee for proc in procs for callee in proc.function.calls}
     started = {entry.handler for entry in entries}
     for proc in procs:
@@ -174,6 +184,31 @@ def link_delphi(results: list[FileResult]) -> dict[str, list[str]]:
     for result in linked.values():
         result.delphi = None
     return captions
+
+
+def _shared_memory(world: World, procs: list[Proc], entries: list[EntryPoint]) -> None:
+    """In a program for one user, a dataset in memory is scratch paper. In a server, all clients see it.
+
+    One on the server class itself can be made again for each call, so only those of other modules count."""
+    by_key = {proc.key: proc for proc in procs}
+    for start in dict.fromkeys(entry.handler for entry in entries if entry.kind == "http_route" or entry.framework == DATASNAP):
+        if start not in by_key:
+            continue
+        owner = by_key[start].owner
+        own = {cls.key for cls in world.project.ancestors(owner)} if owner is not None else set()
+        seen, todo = {start}, [start]
+        while todo:
+            proc = by_key[todo.pop()]
+            for ident, (call, line) in proc.in_memory.items():
+                component = world.component(ident)
+                name = component.name if component is not None else ""
+                if ident.rpartition(".")[0] in own or any(e.call == call and e.line == line and e.kind == "db" for e in proc.function.side_effects):
+                    continue
+                proc.function.side_effects.append(SideEffect("db", "write", call, line, name, "update"))
+            for callee in proc.function.calls:
+                if callee in by_key and callee not in seen:
+                    seen.add(callee)
+                    todo.append(callee)
 
 
 def _is_message(proc: Proc) -> bool:

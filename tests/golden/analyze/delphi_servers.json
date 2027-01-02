@@ -1,0 +1,2439 @@
+{
+  "schema_version": "1",
+  "project": "delphi_servers",
+  "summary": {
+    "files": 6,
+    "lines": 227,
+    "languages": {
+      "delphi": {
+        "files": 6,
+        "lines": 227
+      }
+    },
+    "frameworks": [
+      "datasnap",
+      "delphi",
+      "radserver"
+    ],
+    "entry_points": 13,
+    "functions": 18,
+    "side_effects": {
+      "db": 10,
+      "file": 3
+    },
+    "flows": 13,
+    "risk": {
+      "read_only": 5,
+      "low_risk_write": 5,
+      "high_risk": 3
+    }
+  },
+  "scan": {
+    "included_files": 6,
+    "excluded": {},
+    "ignore_files": [],
+    "exclude_patterns": [],
+    "notes": [
+      "The DataSnap login check TWebModule1.DSAuthenticationManager1UserAuthenticate (datasnap/WebModuleUnit1.pas:32) accepts everyone: nothing in it refuses a user.",
+      "3 of 3 Delphi entry points are not listed: no side effect was found in them."
+    ]
+  },
+  "modules": [
+    {
+      "path": "datasnap/ServerMethodsUnit1.dfm",
+      "language": "delphi",
+      "name": "datasnap/ServerMethodsUnit1.dfm",
+      "lines": 22,
+      "imports": {},
+      "exports": {},
+      "functions": [],
+      "classes": [],
+      "parse_error": null
+    },
+    {
+      "path": "datasnap/ServerMethodsUnit1.pas",
+      "language": "delphi",
+      "name": "datasnap/ServerMethodsUnit1.pas",
+      "lines": 68,
+      "imports": {},
+      "exports": {},
+      "functions": [
+        {
+          "qualname": "TServerMethods1.DSServerModuleCreate",
+          "line": 29,
+          "end_line": 32,
+          "params": [
+            {
+              "name": "Sender",
+              "type": "TObject",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TServerMethods1.Run",
+          "line": 34,
+          "end_line": 38,
+          "params": [
+            {
+              "name": "Sql",
+              "type": "string",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TServerMethods1.GetOrder",
+          "line": 40,
+          "end_line": 44,
+          "params": [
+            {
+              "name": "Id",
+              "type": "Integer",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "read",
+              "call": "OrdersQuery.Open",
+              "line": 42,
+              "detail": "orders",
+              "verb": "SELECT"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TServerMethods1.updateOrder",
+          "line": 46,
+          "end_line": 49,
+          "params": [
+            {
+              "name": "Order",
+              "type": "TJSONObject",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [
+            "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run"
+          ],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "Run",
+              "line": 48,
+              "detail": "orders",
+              "verb": "INSERT"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {
+            "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run": 48
+          },
+          "method_branches": []
+        },
+        {
+          "qualname": "TServerMethods1.cancelOrder",
+          "line": 51,
+          "end_line": 54,
+          "params": [
+            {
+              "name": "Id",
+              "type": "Integer",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [
+            "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run"
+          ],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "Run",
+              "line": 53,
+              "detail": "orders",
+              "verb": "DELETE"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {
+            "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run": 53
+          },
+          "method_branches": []
+        },
+        {
+          "qualname": "TServerMethods1.ImportOrders",
+          "line": 56,
+          "end_line": 66,
+          "params": [
+            {
+              "name": "Data",
+              "type": "TStream",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "file",
+              "op": "write",
+              "call": "TFileStream.Create",
+              "line": 60,
+              "detail": "",
+              "verb": ""
+            },
+            {
+              "kind": "file",
+              "op": "write",
+              "call": "Copy.CopyFrom",
+              "line": 62,
+              "detail": "",
+              "verb": ""
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TServerMethods1.OrdersProvider.ApplyUpdates",
+          "line": 14,
+          "end_line": 14,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "OrdersProvider.ApplyUpdates",
+              "line": 14,
+              "detail": "orders",
+              "verb": "update"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        }
+      ],
+      "classes": [
+        {
+          "name": "TServerMethods1",
+          "line": 10,
+          "bases": [
+            "TDSServerModule"
+          ],
+          "methods": [
+            "DSServerModuleCreate",
+            "GetOrder",
+            "ImportOrders",
+            "Run",
+            "cancelOrder",
+            "updateOrder"
+          ],
+          "docstring": ""
+        }
+      ],
+      "parse_error": null
+    },
+    {
+      "path": "datasnap/WebModuleUnit1.dfm",
+      "language": "delphi",
+      "name": "datasnap/WebModuleUnit1.dfm",
+      "lines": 21,
+      "imports": {},
+      "exports": {},
+      "functions": [],
+      "classes": [],
+      "parse_error": null
+    },
+    {
+      "path": "datasnap/WebModuleUnit1.pas",
+      "language": "delphi",
+      "name": "datasnap/WebModuleUnit1.pas",
+      "lines": 39,
+      "imports": {},
+      "exports": {},
+      "functions": [
+        {
+          "qualname": "TWebModule1.DSServerClass1GetClass",
+          "line": 27,
+          "end_line": 30,
+          "params": [
+            {
+              "name": "DSServerClass",
+              "type": "TDSServerClass",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "PersistentClass",
+              "type": "TPersistentClass",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TWebModule1.DSAuthenticationManager1UserAuthenticate",
+          "line": 32,
+          "end_line": 37,
+          "params": [
+            {
+              "name": "Sender",
+              "type": "TObject",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "Protocol",
+              "type": "string",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "Context",
+              "type": "string",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "User",
+              "type": "string",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "Password",
+              "type": "string",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "valid",
+              "type": "Boolean",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "UserRoles",
+              "type": "TStrings",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        }
+      ],
+      "classes": [
+        {
+          "name": "TWebModule1",
+          "line": 10,
+          "bases": [
+            "TWebModule"
+          ],
+          "methods": [
+            "DSAuthenticationManager1UserAuthenticate",
+            "DSServerClass1GetClass"
+          ],
+          "docstring": ""
+        }
+      ],
+      "parse_error": null
+    },
+    {
+      "path": "radserver/CustomersResource.dfm",
+      "language": "delphi",
+      "name": "radserver/CustomersResource.dfm",
+      "lines": 24,
+      "imports": {},
+      "exports": {},
+      "functions": [],
+      "classes": [],
+      "parse_error": null
+    },
+    {
+      "path": "radserver/CustomersResource.pas",
+      "language": "delphi",
+      "name": "radserver/CustomersResource.pas",
+      "lines": 53,
+      "imports": {},
+      "exports": {},
+      "functions": [
+        {
+          "qualname": "TCustomersResource.GetSearch",
+          "line": 33,
+          "end_line": 38,
+          "params": [
+            {
+              "name": "AContext",
+              "type": "TEndpointContext",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "ARequest",
+              "type": "TEndpointRequest",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "AResponse",
+              "type": "TEndpointResponse",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "read",
+              "call": "CustomersQuery.Open",
+              "line": 36,
+              "detail": "customers",
+              "verb": "SELECT"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TCustomersResource.PostBlock",
+          "line": 40,
+          "end_line": 44,
+          "params": [
+            {
+              "name": "AContext",
+              "type": "TEndpointContext",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "ARequest",
+              "type": "TEndpointRequest",
+              "required": true,
+              "location": null
+            },
+            {
+              "name": "AResponse",
+              "type": "TEndpointResponse",
+              "required": true,
+              "location": null
+            }
+          ],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "Connection.ExecSQL",
+              "line": 43,
+              "detail": "customers",
+              "verb": "UPDATE"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "Register",
+          "line": 46,
+          "end_line": 49,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "initialization",
+          "line": 51,
+          "end_line": 53,
+          "params": [],
+          "decorators": [],
+          "calls": [
+            "radserver/CustomersResource.pas::Register"
+          ],
+          "side_effects": [],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {
+            "radserver/CustomersResource.pas::Register": 52
+          },
+          "method_branches": []
+        },
+        {
+          "qualname": "TCustomersResource.Customers.List",
+          "line": 18,
+          "end_line": 18,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "read",
+              "call": "CustomersQuery.Open",
+              "line": 18,
+              "detail": "customers",
+              "verb": "SELECT"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TCustomersResource.Customers.Get",
+          "line": 18,
+          "end_line": 18,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "read",
+              "call": "CustomersQuery.Open",
+              "line": 18,
+              "detail": "customers",
+              "verb": "SELECT"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TCustomersResource.Customers.Put",
+          "line": 18,
+          "end_line": 18,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "CustomersQuery.Edit",
+              "line": 18,
+              "detail": "customers",
+              "verb": "update"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TCustomersResource.Customers.Delete",
+          "line": 18,
+          "end_line": 18,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "db",
+              "op": "write",
+              "call": "CustomersQuery.Delete",
+              "line": 18,
+              "detail": "customers",
+              "verb": "delete"
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        },
+        {
+          "qualname": "TCustomersResource.Photos.Get",
+          "line": 20,
+          "end_line": 20,
+          "params": [],
+          "decorators": [],
+          "calls": [],
+          "side_effects": [
+            {
+              "kind": "file",
+              "op": "read",
+              "call": "System.IOUtils.TFile.ReadAllBytes",
+              "line": 20,
+              "detail": "",
+              "verb": ""
+            }
+          ],
+          "docstring": "",
+          "is_async": false,
+          "http_methods": [],
+          "call_sites": {},
+          "method_branches": []
+        }
+      ],
+      "classes": [
+        {
+          "name": "TCustomersResource",
+          "line": 11,
+          "bases": [
+            "TDataModule"
+          ],
+          "methods": [
+            "GetSearch",
+            "PostBlock"
+          ],
+          "docstring": ""
+        }
+      ],
+      "parse_error": null
+    }
+  ],
+  "entry_points": [
+    {
+      "kind": "http_route",
+      "framework": "radserver",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.List",
+      "file": "radserver/CustomersResource.pas",
+      "line": 18,
+      "name": "GET /customers",
+      "method": "GET",
+      "path": "/customers",
+      "params": [],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "radserver",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Photos.Get",
+      "file": "radserver/CustomersResource.pas",
+      "line": 20,
+      "name": "GET /customers/photos/{file}",
+      "method": "GET",
+      "path": "/customers/photos/{file}",
+      "params": [
+        {
+          "name": "file",
+          "type": null,
+          "required": true,
+          "location": "path"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "radserver",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.GetSearch",
+      "file": "radserver/CustomersResource.pas",
+      "line": 24,
+      "name": "GET /customers/search/{name}",
+      "method": "GET",
+      "path": "/customers/search/{name}",
+      "params": [
+        {
+          "name": "name",
+          "type": null,
+          "required": true,
+          "location": "path"
+        },
+        {
+          "name": "AContext",
+          "type": "TEndpointContext",
+          "required": true,
+          "location": "query"
+        },
+        {
+          "name": "ARequest",
+          "type": "TEndpointRequest",
+          "required": true,
+          "location": "query"
+        },
+        {
+          "name": "AResponse",
+          "type": "TEndpointResponse",
+          "required": true,
+          "location": "query"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "radserver",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.Delete",
+      "file": "radserver/CustomersResource.pas",
+      "line": 18,
+      "name": "DELETE /customers/{id}",
+      "method": "DELETE",
+      "path": "/customers/{id}",
+      "params": [
+        {
+          "name": "id",
+          "type": null,
+          "required": true,
+          "location": "path"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "radserver",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.Get",
+      "file": "radserver/CustomersResource.pas",
+      "line": 18,
+      "name": "GET /customers/{id}",
+      "method": "GET",
+      "path": "/customers/{id}",
+      "params": [
+        {
+          "name": "id",
+          "type": null,
+          "required": true,
+          "location": "path"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "radserver",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.Put",
+      "file": "radserver/CustomersResource.pas",
+      "line": 18,
+      "name": "PUT /customers/{id}",
+      "method": "PUT",
+      "path": "/customers/{id}",
+      "params": [
+        {
+          "name": "id",
+          "type": null,
+          "required": true,
+          "location": "path"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "radserver",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.PostBlock",
+      "file": "radserver/CustomersResource.pas",
+      "line": 26,
+      "name": "POST /customers/{id}/block",
+      "method": "POST",
+      "path": "/customers/{id}/block",
+      "params": [
+        {
+          "name": "id",
+          "type": null,
+          "required": true,
+          "location": "path"
+        },
+        {
+          "name": "AContext",
+          "type": "TEndpointContext",
+          "required": true,
+          "location": "body"
+        },
+        {
+          "name": "ARequest",
+          "type": "TEndpointRequest",
+          "required": true,
+          "location": "body"
+        },
+        {
+          "name": "AResponse",
+          "type": "TEndpointResponse",
+          "required": true,
+          "location": "body"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "datasnap",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.ImportOrders",
+      "file": "datasnap/ServerMethodsUnit1.pas",
+      "line": 22,
+      "name": "POST /datasnap/rest/TServerMethods1/%22ImportOrders%22",
+      "method": "POST",
+      "path": "/datasnap/rest/TServerMethods1/%22ImportOrders%22",
+      "params": [
+        {
+          "name": "Data",
+          "type": "TStream",
+          "required": true,
+          "location": "body"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "datasnap",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.GetOrder",
+      "file": "datasnap/ServerMethodsUnit1.pas",
+      "line": 19,
+      "name": "GET /datasnap/rest/TServerMethods1/GetOrder/{Id}",
+      "method": "GET",
+      "path": "/datasnap/rest/TServerMethods1/GetOrder/{Id}",
+      "params": [
+        {
+          "name": "Id",
+          "type": "Integer",
+          "required": true,
+          "location": "path"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "datasnap",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.updateOrder",
+      "file": "datasnap/ServerMethodsUnit1.pas",
+      "line": 20,
+      "name": "POST /datasnap/rest/TServerMethods1/Order",
+      "method": "POST",
+      "path": "/datasnap/rest/TServerMethods1/Order",
+      "params": [
+        {
+          "name": "Order",
+          "type": "TJSONObject",
+          "required": true,
+          "location": "body"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "datasnap",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+      "file": "datasnap/ServerMethodsUnit1.pas",
+      "line": 21,
+      "name": "DELETE /datasnap/rest/TServerMethods1/Order/{Id}",
+      "method": "DELETE",
+      "path": "/datasnap/rest/TServerMethods1/Order/{Id}",
+      "params": [
+        {
+          "name": "Id",
+          "type": "Integer",
+          "required": true,
+          "location": "path"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "http_route",
+      "framework": "datasnap",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+      "file": "datasnap/ServerMethodsUnit1.pas",
+      "line": 21,
+      "name": "GET /datasnap/rest/TServerMethods1/cancelOrder/{Id}",
+      "method": "GET",
+      "path": "/datasnap/rest/TServerMethods1/cancelOrder/{Id}",
+      "params": [
+        {
+          "name": "Id",
+          "type": "Integer",
+          "required": true,
+          "location": "path"
+        }
+      ],
+      "middleware": []
+    },
+    {
+      "kind": "message_handler",
+      "framework": "datasnap",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.OrdersProvider.ApplyUpdates",
+      "file": "datasnap/ServerMethodsUnit1.pas",
+      "line": 14,
+      "name": "TServerMethods1.OrdersProvider.ApplyUpdates",
+      "method": null,
+      "path": null,
+      "params": [],
+      "middleware": []
+    }
+  ],
+  "graph": {
+    "call_edges": [
+      {
+        "source": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+        "target": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+        "kind": "call",
+        "line": 53
+      },
+      {
+        "source": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.updateOrder",
+        "target": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+        "kind": "call",
+        "line": 48
+      },
+      {
+        "source": "radserver/CustomersResource.pas::initialization",
+        "target": "radserver/CustomersResource.pas::Register",
+        "kind": "call",
+        "line": 52
+      }
+    ],
+    "module_edges": [],
+    "resources": [
+      {
+        "id": "db:customers",
+        "kind": "db",
+        "label": "customers"
+      },
+      {
+        "id": "db:orders",
+        "kind": "db",
+        "label": "orders"
+      },
+      {
+        "id": "file",
+        "kind": "file",
+        "label": "filesystem"
+      }
+    ],
+    "data_edges": [
+      {
+        "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.GetOrder",
+        "resource": "db:orders",
+        "op": "read"
+      },
+      {
+        "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.ImportOrders",
+        "resource": "file",
+        "op": "write"
+      },
+      {
+        "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.OrdersProvider.ApplyUpdates",
+        "resource": "db:orders",
+        "op": "write"
+      },
+      {
+        "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+        "resource": "db:orders",
+        "op": "write"
+      },
+      {
+        "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.updateOrder",
+        "resource": "db:orders",
+        "op": "write"
+      },
+      {
+        "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Delete",
+        "resource": "db:customers",
+        "op": "write"
+      },
+      {
+        "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Get",
+        "resource": "db:customers",
+        "op": "read"
+      },
+      {
+        "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.List",
+        "resource": "db:customers",
+        "op": "read"
+      },
+      {
+        "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Put",
+        "resource": "db:customers",
+        "op": "write"
+      },
+      {
+        "function": "radserver/CustomersResource.pas::TCustomersResource.GetSearch",
+        "resource": "db:customers",
+        "op": "read"
+      },
+      {
+        "function": "radserver/CustomersResource.pas::TCustomersResource.Photos.Get",
+        "resource": "file",
+        "op": "read"
+      },
+      {
+        "function": "radserver/CustomersResource.pas::TCustomersResource.PostBlock",
+        "resource": "db:customers",
+        "op": "write"
+      }
+    ],
+    "stats": {
+      "internal_calls": 3,
+      "unresolved_calls": 0,
+      "external_packages": []
+    }
+  },
+  "flows": [
+    {
+      "id": "get-customers",
+      "name": "GET /customers",
+      "entry_kind": "http_route",
+      "entry_name": "GET /customers",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.List",
+      "framework": "radserver",
+      "method": "GET",
+      "path": "/customers",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.List",
+          "line": 18,
+          "label": "GET /customers -> TCustomersResource.Customers.List",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.List",
+          "line": 18,
+          "label": "reads customers",
+          "effect_kind": "db",
+          "op": "read",
+          "resource": "db:customers",
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "radserver/CustomersResource.pas::TCustomersResource.Customers.List"
+      ],
+      "resources": [
+        {
+          "resource": "db:customers",
+          "op": "read"
+        }
+      ],
+      "risk": "read_only",
+      "reasons": [],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "get-customers-photos-file",
+      "name": "GET /customers/photos/{file}",
+      "entry_kind": "http_route",
+      "entry_name": "GET /customers/photos/{file}",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Photos.Get",
+      "framework": "radserver",
+      "method": "GET",
+      "path": "/customers/photos/{file}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Photos.Get",
+          "line": 20,
+          "label": "GET /customers/photos/{file} -> TCustomersResource.Photos.Get",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Photos.Get",
+          "line": 20,
+          "label": "file read filesystem",
+          "effect_kind": "file",
+          "op": "read",
+          "resource": "file",
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "radserver/CustomersResource.pas::TCustomersResource.Photos.Get"
+      ],
+      "resources": [
+        {
+          "resource": "file",
+          "op": "read"
+        }
+      ],
+      "risk": "read_only",
+      "reasons": [],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "get-customers-search-name",
+      "name": "GET /customers/search/{name}",
+      "entry_kind": "http_route",
+      "entry_name": "GET /customers/search/{name}",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.GetSearch",
+      "framework": "radserver",
+      "method": "GET",
+      "path": "/customers/search/{name}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.GetSearch",
+          "line": 33,
+          "label": "GET /customers/search/{name} -> TCustomersResource.GetSearch",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.GetSearch",
+          "line": 36,
+          "label": "reads customers",
+          "effect_kind": "db",
+          "op": "read",
+          "resource": "db:customers",
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "radserver/CustomersResource.pas::TCustomersResource.GetSearch"
+      ],
+      "resources": [
+        {
+          "resource": "db:customers",
+          "op": "read"
+        }
+      ],
+      "risk": "read_only",
+      "reasons": [],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "delete-customers-id",
+      "name": "DELETE /customers/{id}",
+      "entry_kind": "http_route",
+      "entry_name": "DELETE /customers/{id}",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.Delete",
+      "framework": "radserver",
+      "method": "DELETE",
+      "path": "/customers/{id}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Delete",
+          "line": 18,
+          "label": "DELETE /customers/{id} -> TCustomersResource.Customers.Delete",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Delete",
+          "line": 18,
+          "label": "writes customers",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:customers",
+          "risk": "high_risk"
+        }
+      ],
+      "functions": [
+        "radserver/CustomersResource.pas::TCustomersResource.Customers.Delete"
+      ],
+      "resources": [
+        {
+          "resource": "db:customers",
+          "op": "write"
+        }
+      ],
+      "risk": "high_risk",
+      "reasons": [
+        {
+          "level": "high_risk",
+          "text": "deletes customers records",
+          "where": "radserver/CustomersResource.pas:18"
+        },
+        {
+          "level": "high_risk",
+          "text": "HTTP DELETE endpoint",
+          "where": "radserver/CustomersResource.pas:18"
+        },
+        {
+          "level": "info",
+          "text": "writes data but no authentication middleware or check was detected -- verify access control",
+          "where": "radserver/CustomersResource.pas:18"
+        }
+      ],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "get-customers-id",
+      "name": "GET /customers/{id}",
+      "entry_kind": "http_route",
+      "entry_name": "GET /customers/{id}",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.Get",
+      "framework": "radserver",
+      "method": "GET",
+      "path": "/customers/{id}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Get",
+          "line": 18,
+          "label": "GET /customers/{id} -> TCustomersResource.Customers.Get",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Get",
+          "line": 18,
+          "label": "reads customers",
+          "effect_kind": "db",
+          "op": "read",
+          "resource": "db:customers",
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "radserver/CustomersResource.pas::TCustomersResource.Customers.Get"
+      ],
+      "resources": [
+        {
+          "resource": "db:customers",
+          "op": "read"
+        }
+      ],
+      "risk": "read_only",
+      "reasons": [],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "put-customers-id",
+      "name": "PUT /customers/{id}",
+      "entry_kind": "http_route",
+      "entry_name": "PUT /customers/{id}",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.Customers.Put",
+      "framework": "radserver",
+      "method": "PUT",
+      "path": "/customers/{id}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Put",
+          "line": 18,
+          "label": "PUT /customers/{id} -> TCustomersResource.Customers.Put",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.Customers.Put",
+          "line": 18,
+          "label": "writes customers",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:customers",
+          "risk": "low_risk_write"
+        }
+      ],
+      "functions": [
+        "radserver/CustomersResource.pas::TCustomersResource.Customers.Put"
+      ],
+      "resources": [
+        {
+          "resource": "db:customers",
+          "op": "write"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "writes customers",
+          "where": "radserver/CustomersResource.pas:18"
+        },
+        {
+          "level": "info",
+          "text": "writes data but no authentication middleware or check was detected -- verify access control",
+          "where": "radserver/CustomersResource.pas:18"
+        }
+      ],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "post-customers-id-block",
+      "name": "POST /customers/{id}/block",
+      "entry_kind": "http_route",
+      "entry_name": "POST /customers/{id}/block",
+      "handler": "radserver/CustomersResource.pas::TCustomersResource.PostBlock",
+      "framework": "radserver",
+      "method": "POST",
+      "path": "/customers/{id}/block",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.PostBlock",
+          "line": 40,
+          "label": "POST /customers/{id}/block -> TCustomersResource.PostBlock",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "radserver/CustomersResource.pas::TCustomersResource.PostBlock",
+          "line": 43,
+          "label": "writes customers",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:customers",
+          "risk": "low_risk_write"
+        }
+      ],
+      "functions": [
+        "radserver/CustomersResource.pas::TCustomersResource.PostBlock"
+      ],
+      "resources": [
+        {
+          "resource": "db:customers",
+          "op": "write"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "writes customers",
+          "where": "radserver/CustomersResource.pas:43"
+        },
+        {
+          "level": "info",
+          "text": "writes data but no authentication middleware or check was detected -- verify access control",
+          "where": "radserver/CustomersResource.pas:26"
+        }
+      ],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "post-datasnap-rest-tservermethods1-22importorders-22",
+      "name": "POST /datasnap/rest/TServerMethods1/%22ImportOrders%22",
+      "entry_kind": "http_route",
+      "entry_name": "POST /datasnap/rest/TServerMethods1/%22ImportOrders%22",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.ImportOrders",
+      "framework": "datasnap",
+      "method": "POST",
+      "path": "/datasnap/rest/TServerMethods1/%22ImportOrders%22",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.ImportOrders",
+          "line": 56,
+          "label": "POST /datasnap/rest/TServerMethods1/%22ImportOrders%22 -> TServerMethods1.ImportOrders",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.ImportOrders",
+          "line": 60,
+          "label": "writes filesystem",
+          "effect_kind": "file",
+          "op": "write",
+          "resource": "file",
+          "risk": "low_risk_write"
+        },
+        {
+          "order": 3,
+          "depth": 0,
+          "kind": "effect",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.ImportOrders",
+          "line": 62,
+          "label": "writes filesystem",
+          "effect_kind": "file",
+          "op": "write",
+          "resource": "file",
+          "risk": "low_risk_write"
+        }
+      ],
+      "functions": [
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.ImportOrders"
+      ],
+      "resources": [
+        {
+          "resource": "file",
+          "op": "write"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "writes files",
+          "where": "datasnap/ServerMethodsUnit1.pas:60"
+        },
+        {
+          "level": "info",
+          "text": "writes data but no authentication middleware or check was detected -- verify access control",
+          "where": "datasnap/ServerMethodsUnit1.pas:22"
+        }
+      ],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "get-datasnap-rest-tservermethods1-getorder-id",
+      "name": "GET /datasnap/rest/TServerMethods1/GetOrder/{Id}",
+      "entry_kind": "http_route",
+      "entry_name": "GET /datasnap/rest/TServerMethods1/GetOrder/{Id}",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.GetOrder",
+      "framework": "datasnap",
+      "method": "GET",
+      "path": "/datasnap/rest/TServerMethods1/GetOrder/{Id}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.GetOrder",
+          "line": 40,
+          "label": "GET /datasnap/rest/TServerMethods1/GetOrder/{Id} -> TServerMethods1.GetOrder",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.GetOrder",
+          "line": 42,
+          "label": "reads orders",
+          "effect_kind": "db",
+          "op": "read",
+          "resource": "db:orders",
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.GetOrder"
+      ],
+      "resources": [
+        {
+          "resource": "db:orders",
+          "op": "read"
+        }
+      ],
+      "risk": "read_only",
+      "reasons": [],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "post-datasnap-rest-tservermethods1-order",
+      "name": "POST /datasnap/rest/TServerMethods1/Order",
+      "entry_kind": "http_route",
+      "entry_name": "POST /datasnap/rest/TServerMethods1/Order",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.updateOrder",
+      "framework": "datasnap",
+      "method": "POST",
+      "path": "/datasnap/rest/TServerMethods1/Order",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.updateOrder",
+          "line": 46,
+          "label": "POST /datasnap/rest/TServerMethods1/Order -> TServerMethods1.updateOrder",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.updateOrder",
+          "line": 48,
+          "label": "writes orders",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:orders",
+          "risk": "low_risk_write"
+        },
+        {
+          "order": 3,
+          "depth": 1,
+          "kind": "call",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+          "line": 48,
+          "label": "calls TServerMethods1.Run",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.updateOrder"
+      ],
+      "resources": [
+        {
+          "resource": "db:orders",
+          "op": "write"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "writes orders",
+          "where": "datasnap/ServerMethodsUnit1.pas:48"
+        },
+        {
+          "level": "info",
+          "text": "writes data but no authentication middleware or check was detected -- verify access control",
+          "where": "datasnap/ServerMethodsUnit1.pas:20"
+        }
+      ],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "delete-datasnap-rest-tservermethods1-order-id",
+      "name": "DELETE /datasnap/rest/TServerMethods1/Order/{Id}",
+      "entry_kind": "http_route",
+      "entry_name": "DELETE /datasnap/rest/TServerMethods1/Order/{Id}",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+      "framework": "datasnap",
+      "method": "DELETE",
+      "path": "/datasnap/rest/TServerMethods1/Order/{Id}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+          "line": 51,
+          "label": "DELETE /datasnap/rest/TServerMethods1/Order/{Id} -> TServerMethods1.cancelOrder",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+          "line": 53,
+          "label": "writes orders",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:orders",
+          "risk": "high_risk"
+        },
+        {
+          "order": 3,
+          "depth": 1,
+          "kind": "call",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+          "line": 53,
+          "label": "calls TServerMethods1.Run",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder"
+      ],
+      "resources": [
+        {
+          "resource": "db:orders",
+          "op": "write"
+        }
+      ],
+      "risk": "high_risk",
+      "reasons": [
+        {
+          "level": "high_risk",
+          "text": "deletes orders records",
+          "where": "datasnap/ServerMethodsUnit1.pas:53"
+        },
+        {
+          "level": "high_risk",
+          "text": "HTTP DELETE endpoint",
+          "where": "datasnap/ServerMethodsUnit1.pas:21"
+        },
+        {
+          "level": "info",
+          "text": "writes data but no authentication middleware or check was detected -- verify access control",
+          "where": "datasnap/ServerMethodsUnit1.pas:21"
+        }
+      ],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "get-datasnap-rest-tservermethods1-cancelorder-id",
+      "name": "GET /datasnap/rest/TServerMethods1/cancelOrder/{Id}",
+      "entry_kind": "http_route",
+      "entry_name": "GET /datasnap/rest/TServerMethods1/cancelOrder/{Id}",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+      "framework": "datasnap",
+      "method": "GET",
+      "path": "/datasnap/rest/TServerMethods1/cancelOrder/{Id}",
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+          "line": 51,
+          "label": "GET /datasnap/rest/TServerMethods1/cancelOrder/{Id} -> TServerMethods1.cancelOrder",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder",
+          "line": 53,
+          "label": "writes orders",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:orders",
+          "risk": "high_risk"
+        },
+        {
+          "order": 3,
+          "depth": 1,
+          "kind": "call",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+          "line": 53,
+          "label": "calls TServerMethods1.Run",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        }
+      ],
+      "functions": [
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.Run",
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.cancelOrder"
+      ],
+      "resources": [
+        {
+          "resource": "db:orders",
+          "op": "write"
+        }
+      ],
+      "risk": "high_risk",
+      "reasons": [
+        {
+          "level": "high_risk",
+          "text": "deletes orders records",
+          "where": "datasnap/ServerMethodsUnit1.pas:53"
+        },
+        {
+          "level": "info",
+          "text": "writes data but no authentication middleware or check was detected -- verify access control",
+          "where": "datasnap/ServerMethodsUnit1.pas:21"
+        }
+      ],
+      "authenticated": false,
+      "middleware": [],
+      "truncated": false
+    },
+    {
+      "id": "tservermethods1-ordersprovider-applyupdates",
+      "name": "TServerMethods1.OrdersProvider.ApplyUpdates",
+      "entry_kind": "message_handler",
+      "entry_name": "TServerMethods1.OrdersProvider.ApplyUpdates",
+      "handler": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.OrdersProvider.ApplyUpdates",
+      "framework": "datasnap",
+      "method": null,
+      "path": null,
+      "description": "",
+      "steps": [
+        {
+          "order": 1,
+          "depth": 0,
+          "kind": "enter",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.OrdersProvider.ApplyUpdates",
+          "line": 14,
+          "label": "TServerMethods1.OrdersProvider.ApplyUpdates -> TServerMethods1.OrdersProvider.ApplyUpdates",
+          "effect_kind": null,
+          "op": null,
+          "resource": null,
+          "risk": "read_only"
+        },
+        {
+          "order": 2,
+          "depth": 0,
+          "kind": "effect",
+          "function": "datasnap/ServerMethodsUnit1.pas::TServerMethods1.OrdersProvider.ApplyUpdates",
+          "line": 14,
+          "label": "writes orders",
+          "effect_kind": "db",
+          "op": "write",
+          "resource": "db:orders",
+          "risk": "low_risk_write"
+        }
+      ],
+      "functions": [
+        "datasnap/ServerMethodsUnit1.pas::TServerMethods1.OrdersProvider.ApplyUpdates"
+      ],
+      "resources": [
+        {
+          "resource": "db:orders",
+          "op": "write"
+        }
+      ],
+      "risk": "low_risk_write",
+      "reasons": [
+        {
+          "level": "low_risk_write",
+          "text": "writes orders",
+          "where": "datasnap/ServerMethodsUnit1.pas:14"
+        }
+      ],
+      "authenticated": null,
+      "middleware": [],
+      "truncated": false
+    }
+  ],
+  "tools": [
+    {
+      "name": "list_customers",
+      "flow_id": "get-customers",
+      "description": "GET /customers. Reads customers.",
+      "risk": "read_only",
+      "safe": true,
+      "include": true,
+      "exposable": true,
+      "method": "GET",
+      "path": "/customers",
+      "input_schema": {
+        "type": "object",
+        "properties": {},
+        "additionalProperties": false
+      },
+      "notes": [],
+      "source": "rules"
+    },
+    {
+      "name": "get_customers_photos_by_file",
+      "flow_id": "get-customers-photos-file",
+      "description": "GET /customers/photos/{file}. Reads filesystem.",
+      "risk": "read_only",
+      "safe": true,
+      "include": true,
+      "exposable": true,
+      "method": "GET",
+      "path": "/customers/photos/{file}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "description": "URL path parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "file"
+        ]
+      },
+      "notes": [],
+      "source": "rules"
+    },
+    {
+      "name": "get_customers_search_by_name",
+      "flow_id": "get-customers-search-name",
+      "description": "GET /customers/search/{name}. Reads customers.",
+      "risk": "read_only",
+      "safe": true,
+      "include": true,
+      "exposable": true,
+      "method": "GET",
+      "path": "/customers/search/{name}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "description": "URL path parameter"
+          },
+          "AContext": {
+            "type": "object",
+            "description": "TEndpointContext (structure not inferred -- review); query-string parameter"
+          },
+          "ARequest": {
+            "type": "object",
+            "description": "TEndpointRequest (structure not inferred -- review); query-string parameter"
+          },
+          "AResponse": {
+            "type": "object",
+            "description": "TEndpointResponse (structure not inferred -- review); query-string parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "name",
+          "AContext",
+          "ARequest",
+          "AResponse"
+        ]
+      },
+      "notes": [],
+      "source": "rules"
+    },
+    {
+      "name": "delete_customers_by_id",
+      "flow_id": "delete-customers-id",
+      "description": "DELETE /customers/{id}. Changes customers.",
+      "risk": "high_risk",
+      "safe": false,
+      "include": false,
+      "exposable": true,
+      "method": "DELETE",
+      "path": "/customers/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "URL path parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "notes": [
+        "no authentication detected on this write"
+      ],
+      "source": "rules"
+    },
+    {
+      "name": "get_customers_by_id",
+      "flow_id": "get-customers-id",
+      "description": "GET /customers/{id}. Reads customers.",
+      "risk": "read_only",
+      "safe": true,
+      "include": true,
+      "exposable": true,
+      "method": "GET",
+      "path": "/customers/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "URL path parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "notes": [],
+      "source": "rules"
+    },
+    {
+      "name": "replace_customers_by_id",
+      "flow_id": "put-customers-id",
+      "description": "PUT /customers/{id}. Changes customers.",
+      "risk": "low_risk_write",
+      "safe": false,
+      "include": false,
+      "exposable": true,
+      "method": "PUT",
+      "path": "/customers/{id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "URL path parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id"
+        ]
+      },
+      "notes": [
+        "no authentication detected on this write"
+      ],
+      "source": "rules"
+    },
+    {
+      "name": "block_customers_by_id",
+      "flow_id": "post-customers-id-block",
+      "description": "POST /customers/{id}/block. Changes customers.",
+      "risk": "low_risk_write",
+      "safe": false,
+      "include": false,
+      "exposable": true,
+      "method": "POST",
+      "path": "/customers/{id}/block",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "URL path parameter"
+          },
+          "AContext": {
+            "type": "object",
+            "description": "TEndpointContext (structure not inferred -- review); request body field"
+          },
+          "ARequest": {
+            "type": "object",
+            "description": "TEndpointRequest (structure not inferred -- review); request body field"
+          },
+          "AResponse": {
+            "type": "object",
+            "description": "TEndpointResponse (structure not inferred -- review); request body field"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "id",
+          "AContext",
+          "ARequest",
+          "AResponse"
+        ]
+      },
+      "notes": [
+        "no authentication detected on this write"
+      ],
+      "source": "rules"
+    },
+    {
+      "name": "22_import_orders_22_datasnap_tserver_methods1",
+      "flow_id": "post-datasnap-rest-tservermethods1-22importorders-22",
+      "description": "POST /datasnap/rest/TServerMethods1/%22ImportOrders%22. Changes filesystem.",
+      "risk": "low_risk_write",
+      "safe": false,
+      "include": false,
+      "exposable": true,
+      "method": "POST",
+      "path": "/datasnap/rest/TServerMethods1/%22ImportOrders%22",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "Data": {
+            "type": "object",
+            "description": "TStream (structure not inferred -- review); request body field"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "Data"
+        ]
+      },
+      "notes": [
+        "no authentication detected on this write"
+      ],
+      "source": "rules"
+    },
+    {
+      "name": "get_datasnap_tserver_methods1_get_order_by_id",
+      "flow_id": "get-datasnap-rest-tservermethods1-getorder-id",
+      "description": "GET /datasnap/rest/TServerMethods1/GetOrder/{Id}. Reads orders.",
+      "risk": "read_only",
+      "safe": true,
+      "include": true,
+      "exposable": true,
+      "method": "GET",
+      "path": "/datasnap/rest/TServerMethods1/GetOrder/{Id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "Id": {
+            "type": "integer",
+            "description": "URL path parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "Id"
+        ]
+      },
+      "notes": [],
+      "source": "rules"
+    },
+    {
+      "name": "order_datasnap_tserver_methods1",
+      "flow_id": "post-datasnap-rest-tservermethods1-order",
+      "description": "POST /datasnap/rest/TServerMethods1/Order. Changes orders.",
+      "risk": "low_risk_write",
+      "safe": false,
+      "include": false,
+      "exposable": true,
+      "method": "POST",
+      "path": "/datasnap/rest/TServerMethods1/Order",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "Order": {
+            "type": "object",
+            "description": "TJSONObject (structure not inferred -- review); request body field"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "Order"
+        ]
+      },
+      "notes": [
+        "no authentication detected on this write"
+      ],
+      "source": "rules"
+    },
+    {
+      "name": "delete_datasnap_tserver_methods1_order_by_id",
+      "flow_id": "delete-datasnap-rest-tservermethods1-order-id",
+      "description": "DELETE /datasnap/rest/TServerMethods1/Order/{Id}. Changes orders.",
+      "risk": "high_risk",
+      "safe": false,
+      "include": false,
+      "exposable": true,
+      "method": "DELETE",
+      "path": "/datasnap/rest/TServerMethods1/Order/{Id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "Id": {
+            "type": "integer",
+            "description": "URL path parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "Id"
+        ]
+      },
+      "notes": [
+        "no authentication detected on this write"
+      ],
+      "source": "rules"
+    },
+    {
+      "name": "get_datasnap_tserver_methods1_cancel_order_by_id",
+      "flow_id": "get-datasnap-rest-tservermethods1-cancelorder-id",
+      "description": "GET /datasnap/rest/TServerMethods1/cancelOrder/{Id}. Changes orders.",
+      "risk": "high_risk",
+      "safe": false,
+      "include": false,
+      "exposable": true,
+      "method": "GET",
+      "path": "/datasnap/rest/TServerMethods1/cancelOrder/{Id}",
+      "input_schema": {
+        "type": "object",
+        "properties": {
+          "Id": {
+            "type": "integer",
+            "description": "URL path parameter"
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "Id"
+        ]
+      },
+      "notes": [
+        "no authentication detected on this write"
+      ],
+      "source": "rules"
+    }
+  ],
+  "orchestration": {
+    "coordinator": {
+      "id": "coordinator",
+      "name": "Coordinator",
+      "role": "coordinator",
+      "description": "Understands the user's goal, routes it to the right specialist, and gathers approvals before any write. It holds no tools itself, so every data change goes through an approval point.",
+      "domain": "",
+      "flows": [],
+      "tool_flows": [],
+      "risk": "read_only"
+    },
+    "agents": [
+      {
+        "id": "customers-agent",
+        "name": "Customers agent",
+        "role": "specialist",
+        "description": "Handles customers requests with 7 tools; 3 change data and need approval.",
+        "domain": "customers",
+        "flows": [
+          "delete-customers-id",
+          "get-customers",
+          "get-customers-id",
+          "get-customers-photos-file",
+          "get-customers-search-name",
+          "post-customers-id-block",
+          "put-customers-id"
+        ],
+        "tool_flows": [
+          "delete-customers-id",
+          "get-customers",
+          "get-customers-id",
+          "get-customers-photos-file",
+          "get-customers-search-name",
+          "post-customers-id-block",
+          "put-customers-id"
+        ],
+        "risk": "high_risk"
+      },
+      {
+        "id": "datasnap-agent",
+        "name": "Datasnap agent",
+        "role": "specialist",
+        "description": "Handles datasnap requests with 5 tools; 4 change data and need approval.",
+        "domain": "datasnap",
+        "flows": [
+          "delete-datasnap-rest-tservermethods1-order-id",
+          "get-datasnap-rest-tservermethods1-cancelorder-id",
+          "get-datasnap-rest-tservermethods1-getorder-id",
+          "post-datasnap-rest-tservermethods1-22importorders-22",
+          "post-datasnap-rest-tservermethods1-order"
+        ],
+        "tool_flows": [
+          "delete-datasnap-rest-tservermethods1-order-id",
+          "get-datasnap-rest-tservermethods1-cancelorder-id",
+          "get-datasnap-rest-tservermethods1-getorder-id",
+          "post-datasnap-rest-tservermethods1-22importorders-22",
+          "post-datasnap-rest-tservermethods1-order"
+        ],
+        "risk": "high_risk"
+      },
+      {
+        "id": "operations-agent",
+        "name": "Operations agent",
+        "role": "operations",
+        "description": "Knows the 1 background flow(s) (scheduled jobs, queue consumers, CLI commands) so other agents can explain delayed effects. It has no tools; these flows aren't exposed directly.",
+        "domain": "operations",
+        "flows": [
+          "tservermethods1-ordersprovider-applyupdates"
+        ],
+        "tool_flows": [],
+        "risk": "low_risk_write"
+      }
+    ],
+    "approvals": [
+      {
+        "flow_id": "delete-customers-id",
+        "agent": "customers-agent",
+        "level": "human",
+        "reason": "deletes customers records"
+      },
+      {
+        "flow_id": "post-customers-id-block",
+        "agent": "customers-agent",
+        "level": "policy",
+        "reason": "writes customers"
+      },
+      {
+        "flow_id": "put-customers-id",
+        "agent": "customers-agent",
+        "level": "policy",
+        "reason": "writes customers"
+      },
+      {
+        "flow_id": "delete-datasnap-rest-tservermethods1-order-id",
+        "agent": "datasnap-agent",
+        "level": "human",
+        "reason": "deletes orders records"
+      },
+      {
+        "flow_id": "get-datasnap-rest-tservermethods1-cancelorder-id",
+        "agent": "datasnap-agent",
+        "level": "human",
+        "reason": "deletes orders records"
+      },
+      {
+        "flow_id": "post-datasnap-rest-tservermethods1-22importorders-22",
+        "agent": "datasnap-agent",
+        "level": "policy",
+        "reason": "writes files"
+      },
+      {
+        "flow_id": "post-datasnap-rest-tservermethods1-order",
+        "agent": "datasnap-agent",
+        "level": "policy",
+        "reason": "writes orders"
+      }
+    ],
+    "notes": ""
+  },
+  "multimodal": [
+    {
+      "kind": "document",
+      "title": "Document intake",
+      "description": "Let an agent read uploaded or emailed documents (PDFs, receipts, spreadsheets) and fill these flows' inputs, with the extracted fields shown to a person before any write.",
+      "flows": [
+        "get-customers-photos-file",
+        "post-datasnap-rest-tservermethods1-22importorders-22"
+      ],
+      "evidence": [
+        "GET /customers/photos/{file}: file",
+        "POST /datasnap/rest/TServerMethods1/%22ImportOrders%22: file"
+      ],
+      "source": "rules"
+    },
+    {
+      "kind": "image",
+      "title": "Image understanding",
+      "description": "Let an agent inspect images (photos, scans, ID documents) to classify or extract details before these flows run.",
+      "flows": [
+        "get-customers-photos-file"
+      ],
+      "evidence": [
+        "GET /customers/photos/{file}: photo"
+      ],
+      "source": "rules"
+    },
+    {
+      "kind": "voice",
+      "title": "Voice self-service",
+      "description": "Expose the read-only lookups in these flows to a voice agent (phone or assistant), so callers can check status without waiting for staff. Keep writes behind confirmation.",
+      "flows": [
+        "get-datasnap-rest-tservermethods1-getorder-id"
+      ],
+      "evidence": [
+        "GET /datasnap/rest/TServerMethods1/GetOrder/{Id}: order"
+      ],
+      "source": "rules"
+    }
+  ],
+  "roadmap": {
+    "phases": [
+      {
+        "id": "phase-1",
+        "name": "Phase 1: Read-only tools",
+        "summary": "Expose 5 read-only tool(s) through `legacy2mcp generate`. Agents can look things up but change nothing; every call is schema-validated and audit-logged.",
+        "effort": "S",
+        "effort_days": 4,
+        "risk": "read_only",
+        "tool_flows": [
+          "get-customers",
+          "get-customers-photos-file",
+          "get-customers-search-name",
+          "get-customers-id",
+          "get-datasnap-rest-tservermethods1-getorder-id"
+        ],
+        "prerequisites": [
+          "Review each tool's description and input schema in the report",
+          "Point the generated config at a staging base URL"
+        ],
+        "exit_criteria": [
+          "Agents answer real questions using only these tools",
+          "Audit log reviewed for a week with no surprises"
+        ]
+      },
+      {
+        "id": "phase-2",
+        "name": "Phase 2: Low-risk writes with approval",
+        "summary": "Add 4 low-risk write tool(s) with `allow_write_operations: true`, each behind a policy approval and rate limits.",
+        "effort": "M",
+        "effort_days": 6,
+        "risk": "low_risk_write",
+        "tool_flows": [
+          "put-customers-id",
+          "post-customers-id-block",
+          "post-datasnap-rest-tservermethods1-22importorders-22",
+          "post-datasnap-rest-tservermethods1-order"
+        ],
+        "prerequisites": [
+          "Decide the approval policy (who approves, which writes are auto-approved)",
+          "Add authentication to 7 write flow(s) that showed none",
+          "Write explicit body schemas for 4 tool(s) whose fields weren't inferred"
+        ],
+        "exit_criteria": [
+          "Every write is attributable to an approver in the audit log",
+          "Rollback path tested for each write tool"
+        ]
+      },
+      {
+        "id": "phase-3",
+        "name": "Phase 3: Agent orchestration",
+        "summary": "Run a coordinator with 2 specialist agent(s); add 3 high-risk tool(s) (HTTP DELETE endpoint; deletes customers records; deletes orders records) behind human approval on every call, and 3 multimodal intake path(s).",
+        "effort": "L",
+        "effort_days": 21,
+        "risk": "high_risk",
+        "tool_flows": [
+          "delete-customers-id",
+          "delete-datasnap-rest-tservermethods1-order-id",
+          "get-datasnap-rest-tservermethods1-cancelorder-id"
+        ],
+        "prerequisites": [
+          "Human-approval UI or chat step wired to the coordinator",
+          "Spending/deletion limits agreed with the business owner",
+          "Incident runbook for a bad agent action"
+        ],
+        "exit_criteria": [
+          "High-risk calls happen only after a recorded human approval",
+          "End-to-end flows succeed on staging data"
+        ]
+      }
+    ]
+  }
+}

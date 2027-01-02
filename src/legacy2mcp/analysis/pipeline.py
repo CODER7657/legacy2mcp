@@ -75,7 +75,7 @@ def run_analysis(
     link_abl(results)
     link_vb6(results)
     notes += scan_notes(results)
-    captions = link_delphi(results)
+    captions = link_delphi(results, notes)
     modules = [r.module for r in results]
     # Analyzers record each outbound URL with whatever userinfo the source
     # literal carries. Strip that userinfo here, once, before any graph,

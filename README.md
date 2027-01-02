@@ -240,7 +240,7 @@ The full walkthrough is in the [analyze guide](docs/analyze.md) and the [CLI gui
 | **ColdFusion (CFML)** | `.cfm` pages, remote CFC methods, ColdBox, FW/1 |
 | **VB.NET** | ASP.NET MVC / Web API controllers, WebForms code-behind, `Web.config` authorization, ADO.NET, Entity Framework, typed DataSets, `HttpWebRequest`/`WebClient`/`HttpClient`, `SmtpClient`, MSMQ |
 | **VB6 / VBA** | Exported `.bas`, `.cls` and `.frm` files: form and workbook events, macros, ADO, DAO, Access `DoCmd` and saved queries, `FileSystemObject`, Outlook/CDO, `MSXML2`, `Shell`, DLL calls |
-| **Delphi / Object Pascal** | `.pas`, `.dpr` and Lazarus sources with `.dfm`, `.lfm` and `.fmx` forms: form events, actions, `message` methods, WebBroker routes, BDE, ADO, FireDAC, dbExpress, InterBase, Zeos, Indy, `TRESTRequest`, files, registry, `ShellExecute`, DLL calls |
+| **Delphi / Object Pascal** | `.pas`, `.dpr` and Lazarus sources with `.dfm`, `.lfm` and `.fmx` forms: form events, actions, `message` methods, WebBroker, DataSnap and RAD Server routes, BDE, ADO, FireDAC, dbExpress, InterBase, Zeos, Indy, `TRESTRequest`, files, registry, `ShellExecute`, DLL calls |
 | **Oracle PL/SQL** | Packages, ORDS REST handlers, Oracle Scheduler, `DBMS_JOB` |
 | **T-SQL (SQL Server)** | Stored procedures, functions, triggers, SQL Server Agent jobs |
 | **Classic ASP** | `.asp` pages and `#include`d modules, ADO, CDO, `MSXML2` |

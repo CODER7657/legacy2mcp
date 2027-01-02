@@ -128,6 +128,7 @@ class Body:
         self.effects: dict[tuple[str, ...], SideEffect] = {}
         self.calls: dict[str, int] = {}
         self.pushed: list[tuple[str, int]] = []  # SQL that only the callers know
+        self.in_memory: dict[str, tuple[str, int]] = {}  # component of a form file that is changed, without a database -> (call, line)
         self.summary = Summary()
         self.known = world.summary(proc)
         self.state = State(self._initial)
@@ -587,6 +588,8 @@ class Body:
         tag, ids = owner.type.tag, owner.ids
         texts = self._texts(given)
         sql_owner = tag in api.DATASETS or tag in ("command", "updatesql")
+        if tag == "memory" and name in api.REPLACES:
+            self._in_memory(owner, call, line)
         if sql_owner and name in api.SQL_PROPERTIES:
             self._set(ids, api.SQL_PROPERTIES[name], self._get(given.ids, given.slot or "sql") if given.type.tag == "strings" else texts)
         elif sql_owner and name in api.TABLE_PROPERTIES:
@@ -659,10 +662,16 @@ class Body:
     def _field_write(self, owner: Ref, call: str, line: int) -> None:
         dataset = self._dataset_of(owner)
         if dataset.type.tag == "memory":
+            self._in_memory(dataset, call, line)
             return
         self.add("db", "write", call, line, self._table(dataset), "update")
         if owner.type.tag == "field":
             self._trigger(owner.ids, ("onchange", "onvalidate", "onsettext"), line)
+
+    def _in_memory(self, dataset: Ref, call: str, line: int) -> None:
+        for ident in dataset.ids:
+            if self.world.component(ident) is not None:
+                self.in_memory.setdefault(self.world.one(ident), (call, line))
 
     def _dataset_of(self, owner: Ref) -> Ref:
         """The dataset a field belongs to: the one it was asked from, or the one it is written under in the form."""
@@ -1271,6 +1280,8 @@ class Body:
             return self._strings(ref, name, given, raw, call, line)
         if tag == "source" and name in ("edit", "updaterecord", "applyupdates"):  # it passes them on to its dataset
             return self.library(self.library(ref, "dataset", None, call, line), "edit" if name == "updaterecord" else name, args, call, line)
+        if tag == "memory" and name in api.REPLACES and (args is not None or statement):
+            self._in_memory(ref, call, line)
         effect = api.EFFECTS.get(tag, {}).get(name) or api.ANY_MEMBER.get(name)
         if effect is None and api.WRITES_FILE.match(name):
             effect = api.ANY_MEMBER["savetofile"]
@@ -1324,7 +1335,7 @@ class Body:
         acts = args is not None or statement
         if tag == "unknown" and (acts or _ACTS.match(name)) or tag in api.STRICT and tag != "unknown" and acts or acts and self._part_acts(ref, name):
             self.add("unresolved", "unknown", call, line)
-        return Ref(ref.type if tag == "ole" else UNKNOWN if tag == "unknown" else _OBJECT, (ANY,), NOTHING_KNOWN)
+        return Ref(ref.type if tag == "ole" else UNKNOWN if tag in ("unknown", "answer") else _OBJECT, (ANY,), NOTHING_KNOWN)
 
     @staticmethod
     def _part_acts(ref: Ref, name: str) -> bool:
@@ -1405,6 +1416,8 @@ class Body:
             self.add("db", "write", call, line, self._table(ref), verb)
             self._trigger(ids, api.EVENTS_OF.get(name, ()), line)
         elif kind in ("memory", "move", "close", "load"):
+            if kind == "memory":
+                self._in_memory(ref, call, line)
             self._trigger(ids, api.EVENTS_OF.get({"load": "open"}.get(kind, kind if kind != "memory" else name), ()), line)
         elif kind == "connect":
             self._trigger(ids, ("beforeconnect", "onlogin", "afterconnect"), line)
@@ -1522,6 +1535,8 @@ class Body:
             return Ref(texts=texts)
         if name in api.SAFE_FUNCTIONS or _WINDOW_MACRO.match(name):
             return NOTHING
+        if name == "registerresource" and any(used.startswith("ems.") for used in self.unit.file.uses):
+            return NOTHING  # of RAD Server
         if _EXCEPTION.match(shown):
             return Ref(_OBJECT, static=True)
         tag = api.type_tag(name)

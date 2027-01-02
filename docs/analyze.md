@@ -1009,7 +1009,8 @@ and an `OnClick`, both are followed. A program (`.dpr`, `.lpr`) is a
 `cli_command`: its main block and the `initialization` of the units it uses, not
 what the user does later. WebBroker actions are `http_route`, from the form file
 and from code (`PathInfo`, `MethodType`, `OnAction`, `Producer`); one without a
-single clear method isn't offered as a runnable tool. `generate` doesn't turn
+single clear method isn't offered as a runnable tool. DataSnap methods and RAD
+Server resources are read too, see below. `generate` doesn't turn
 handlers into tools. The caption of a button is shown next to its handler as a
 label; it has no influence on the risk. One that looks like a password, a connection
 string or a URL is left out. An entry point without any effect is
@@ -1028,6 +1029,29 @@ followed. Also: `TIdHTTP`, `TNetHTTPClient`, `THTTPSend` and `TRESTRequest` by
 method, `TIdSMTP`, FTP, sockets, files, INI files, the registry, programs that are
 started and DLL functions.
 
+**DataSnap.** The public and published methods of a class that an `OnGetClass`
+handler names, that code registers, or that comes from `TDSServerModule`, are
+`http_route` when the project has an HTTP transport nearby, otherwise
+`message_handler`. The URL is `/datasnap/rest/Class/Method/{parameters}`, with the
+`DSContext` and `RESTContext` of the component if it sets them. A GET runs the method of
+that name. A POST, PUT or DELETE to `/Order` runs `updateOrder`, `acceptOrder` or
+`cancelOrder`, so `cancelOrder(Id)` is listed twice: DataSnap also runs it on a GET. A
+method with an object as parameter, such as a stream or JSON, needs a POST with its name
+in quotes (`%22Save%22`). An `OnUserAuthenticate` handler counts as a login check, but not if it
+accepts everyone (`valid := True`, as the wizard writes it): a scan note names it. If two
+transports give the same URL and one has no check, the route has none, and neither if the same server has an open TCP port. A `TDataSetProvider` on a
+server module lets a client save changes without any code and is listed as a write.
+A dataset in memory (`TFDMemTable`) is scratch paper in a program for one user, but
+when a route changes one of another module, all clients see it: that is a write too, also
+in WebBroker.
+
+**RAD Server.** The path comes from `[ResourceName]` and `[ResourceSuffix]`, the
+method from the start of the name (`GetItem`, `PostTask`) or from `[EndpointMethod]`. A
+`TEMSDataSetResource` or `TEMSFileResource` has no code: each of its `AllowedActions`
+is a route of its own, and `Post`, `Put` and `Delete` are writes. A path that the attributes
+don't tell is shown as not known. Who may call a resource is in `emsserver.ini`, which is
+not read, so check access control there.
+
 **What can't be seen is reported for review.** SQL that can't be followed, a macro in
 SQL (`&Where`, `!Filter`), a stored procedure, a function in a query that isn't a
 common built-in one (`audit.log(id)` is the application's own) or a `dbo.` function of SQL Server, a call to something that isn't in the project, an
@@ -1037,7 +1061,8 @@ text joined after it isn't known (`'SELECT * FROM t WHERE ' + Filter`). If sever
 units or classes have the same name and nothing says which one is meant, all of them
 are followed.
 
-**Not followed.** DataSnap and RAD Server methods, C++Builder code (its form files
+**Not followed.** DataSnap classes that are only chosen when the server runs (counted in
+the notes), SOAP and COM servers, RAD Server's attributes set in code, C++Builder code (its form files
 are counted in the notes), the content of `{$I}` files, printing, and controls that change
 data without any code, such as `TDBNavigator` (counted too). Connection strings,
 passwords and the path of a URL are not put in the report. Some things look

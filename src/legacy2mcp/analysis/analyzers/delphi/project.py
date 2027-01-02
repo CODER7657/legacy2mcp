@@ -41,6 +41,7 @@ class Proc:
     parts: list[Routine] = field(default_factory=list)
     nested: dict[str, Proc] = field(default_factory=dict)
     pushed: list[tuple[str, int]] = field(default_factory=list)  # (call, line) that runs SQL which only its callers know
+    in_memory: dict[str, tuple[str, int]] = field(default_factory=dict)  # dataset without a database -> where it is changed
 
     @property
     def key(self) -> str:
@@ -100,6 +101,7 @@ class Unit:
     setup: list[Proc] = field(default_factory=list)
     uses: list[Unit] = field(default_factory=list)
     unknown_uses: bool = False
+    taken: set[str] = field(default_factory=set)  # the names of `all_procs`
 
     @property
     def name(self) -> str:
