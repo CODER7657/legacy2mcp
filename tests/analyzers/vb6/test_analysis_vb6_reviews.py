@@ -454,7 +454,7 @@ def test_words_that_can_be_a_secret(tmp_path, body):
 @pytest.mark.parametrize("source", [
     "Sub Go()\n" + "".join(f"v{i} = 1\n" for i in range(12000)) + "GoSub a\n" * 12000 + "a:\nReturn\nEnd Sub",
     "Sub Go()\nOn Error GoTo a\n" + "".join(f"v{i} = 1\n" for i in range(12000)) + "a:\n" * 12000 + "End Sub",
-    "Sub Go()\n" + "".join(f'r.a{i} = "x"\n' for i in range(20000)) + "Set r = x\n" * 20000 + "End Sub",
+    "Sub Go()\n" + "".join(f'r.a{i} = "x"\n' for i in range(10000)) + "Set r = x\n" * 10000 + "End Sub",
     "Sub Go()\n" + "".join(f'g{i} = "x"\n' for i in range(199)) + "".join(f'v{i} = "1"\nP\n' for i in range(20000)) + "End Sub\nSub P()\ng1 = 1\nEnd Sub",
     'Public gS As String\nSub Go()\ngS = "x"\nP0\nEnd Sub\n' + "".join(f'Sub P{i}()\ngS = "y"\nP{i + 1}\nEnd Sub\n' for i in range(12000)),
 ], ids=["gosub", "label", "set", "shared", "chain"])

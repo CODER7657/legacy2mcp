@@ -3,12 +3,13 @@
 from __future__ import annotations
 
 import random
-import time
 
 import pytest
 
 from legacy2mcp.analysis.analyzers.delphi import syntax as s
 from legacy2mcp.analysis.analyzers.delphi.lexer import lex
+
+from ..growth import assert_linear
 
 
 def show(node) -> str:
@@ -308,15 +309,11 @@ def test_random_damage_never_raises():
 ])
 @pytest.mark.parametrize("start", ["unit U; implementation procedure P; begin ", "unit U; interface type T = class ", ""])
 def test_long_repetitions_are_read_in_linear_time(start, piece):
-    begun = time.perf_counter()
-    s.parse(start + piece * 24_000)
-    assert time.perf_counter() - begun < 4
+    assert_linear(lambda n: start + piece * n, s.parse, 24_000)
 
 
 def test_a_directive_with_a_long_gap():
-    begun = time.perf_counter()
-    lex("{$IFDEF" + " " * 50_000 + "a" + " " * 50_000 + "b}")
-    assert time.perf_counter() - begun < 1
+    assert_linear(lambda n: "{$IFDEF" + " " * n + "a" + " " * n + "b}", lex, 50_000)
 
 
 def test_deep_nesting_is_reported_and_the_next_routine_is_read():

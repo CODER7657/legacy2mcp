@@ -3,7 +3,6 @@
 from dataclasses import asdict
 from random import Random
 from struct import pack
-from time import perf_counter
 
 import pytest
 
@@ -14,6 +13,8 @@ from legacy2mcp.analysis.analyzers.delphi.forms import (
     Value,
     read_form,
 )
+
+from ..growth import assert_linear
 
 
 def short(data):
@@ -297,9 +298,7 @@ def test_random_damage():
     ],
 )
 def test_unclosed_linear_time(prefix, piece):
-    data = prefix + piece * 100_000
-    start = perf_counter()
-    result = read_form(data)
-    elapsed = perf_counter() - start
-    assert result.errors
-    assert elapsed < 2, elapsed
+    def read(data):
+        assert read_form(data).errors
+
+    assert_linear(lambda n: prefix + piece * n, read, 100_000)
